@@ -8,6 +8,17 @@ An extension mod for [The Phone Mod](https://github.com/thephonemod/ThePhoneMod)
 - **Extra buttons**: "Buy all" in the Style Phone finishes list and the New case finishes list, and add-all buttons in lists.
 - **VR phone** (optional, needs Visor): a physical 3D phone in Minecraft VR. You hold it in your hand, touch the screen, type on a phone keyboard, and your Style cases, charms and tops show in VR. See [docs/VR.md](docs/VR.md).
 
+## Downloads
+
+| Your Minecraft | File |
+| --- | --- |
+| 26.3 | `phonelink-extension-1.0.0.jar` |
+| 26.2 | Coming soon |
+| 1.21.11 | Coming soon |
+| 1.21.1 (NeoForge, no Fabric API needed) | Coming soon |
+
+26.2, 1.21.11 and 1.21.1 (NeoForge) will be worked on soon. For now, the extension only works on 26.3.
+
 ## Requirements
 
 - Minecraft 26.3 (Fabric)
