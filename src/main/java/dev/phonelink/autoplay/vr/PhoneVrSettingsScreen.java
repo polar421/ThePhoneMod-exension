@@ -1,8 +1,5 @@
 package dev.phonelink.autoplay.vr;
 
-import dev.phonelink.autoplay.summon.StowStyle;
-import dev.phonelink.autoplay.summon.SummonConfig;
-import dev.phonelink.autoplay.summon.SummonStyle;
 import me.phoenixra.atumvr.api.input.action.VRActionIdentifier;
 import me.phoenixra.atumvr.api.input.profile.VRInteractionProfileType;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -27,7 +24,7 @@ import java.util.function.Consumer;
  * a button is pressed, or the screen closes.
  */
 final class PhoneVrSettingsScreen extends Screen {
-    private static final String[] TABS = {"Hand", "Display", "Input", "Controls", "Summon"};
+    private static final String[] TABS = {"Hand", "Display", "Input", "Controls"};
     private static final String[] BIND_LABELS = {"Summon", "Put away", "Switch hand", "Reset position", "Open / Close"};
     private static final String[] BIND_ACTIONS = {"summon", "putAway", "switchHand", "reset", "toggle"};
 
@@ -73,8 +70,7 @@ final class PhoneVrSettingsScreen extends Screen {
             case 0 -> layoutHand();
             case 1 -> layoutDisplay();
             case 2 -> layoutInput();
-            case 3 -> layoutControls();
-            default -> layoutSummon();
+            default -> layoutControls();
         }
 
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
@@ -82,8 +78,6 @@ final class PhoneVrSettingsScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Reset all defaults"), b -> {
             PhoneVrConfig.resetDefaults();
             PhoneVrConfig.save();
-            SummonConfig.resetDefaults();
-            SummonConfig.save();
             rebuildWidgets();
         }).bounds(panelX, footerY, 130, 18).build());
     }
@@ -205,61 +199,6 @@ final class PhoneVrSettingsScreen extends Screen {
                 .bounds(panelX, row + 2, colW, 16).build());
     }
 
-    private void layoutSummon() {
-        int gap = 4;
-        int colW = (panelW - gap) / 2;
-        int rowH = 18;
-        int row = contentY;
-        int step = rowH + 3;
-
-        addEnumCycle(panelX, row, colW, rowH, "Summon style", () -> SummonConfig.summonStyle,
-                SummonStyle.values(), s -> s.label, v -> SummonConfig.summonStyle = v);
-        addEnumCycle(panelX + colW + gap, row, colW, rowH, "Put-away style", () -> SummonConfig.stowStyle,
-                StowStyle.values(), s -> s.label, v -> SummonConfig.stowStyle = v);
-        row += step;
-
-        addSlider(panelX, row, colW, rowH, "Summon speed", SummonConfig.MIN_SPEED, SummonConfig.MAX_SPEED, SummonConfig.summonSpeed,
-                v -> SummonConfig.summonSpeed = v);
-        addSlider(panelX + colW + gap, row, colW, rowH, "Summon duration sx", SummonConfig.MIN_DURATION, SummonConfig.MAX_DURATION, SummonConfig.summonDuration,
-                v -> SummonConfig.summonDuration = v);
-        row += step;
-
-        addSlider(panelX, row, colW, rowH, "Summon distance sx", SummonConfig.MIN_DISTANCE, SummonConfig.MAX_DISTANCE, SummonConfig.summonDistance,
-                v -> SummonConfig.summonDistance = v);
-        addSlider(panelX + colW + gap, row, colW, rowH, "Summon rotation sx", SummonConfig.MIN_ROTATION, SummonConfig.MAX_ROTATION, SummonConfig.summonRotation,
-                v -> SummonConfig.summonRotation = v);
-        row += step;
-
-        addSlider(panelX, row, colW, rowH, "Stow speed", SummonConfig.MIN_SPEED, SummonConfig.MAX_SPEED, SummonConfig.stowSpeed,
-                v -> SummonConfig.stowSpeed = v);
-        addSlider(panelX + colW + gap, row, colW, rowH, "Stow duration sx", SummonConfig.MIN_DURATION, SummonConfig.MAX_DURATION, SummonConfig.stowDuration,
-                v -> SummonConfig.stowDuration = v);
-        row += step;
-
-        addSlider(panelX, row, colW, rowH, "Stow distance sx", SummonConfig.MIN_DISTANCE, SummonConfig.MAX_DISTANCE, SummonConfig.stowDistance,
-                v -> SummonConfig.stowDistance = v);
-        addSlider(panelX + colW + gap, row, colW, rowH, "Stow rotation sx", SummonConfig.MIN_ROTATION, SummonConfig.MAX_ROTATION, SummonConfig.stowRotation,
-                v -> SummonConfig.stowRotation = v);
-        row += step;
-
-        addSlider(panelX, row, colW, rowH, "Smoothing", 0.0F, 1.0F, SummonConfig.smoothing,
-                v -> SummonConfig.smoothing = v);
-        addBoolCycle(panelX + colW + gap, row, colW, rowH, "Reduced motion", SummonConfig.reducedMotion,
-                v -> SummonConfig.reducedMotion = v);
-        row += step;
-
-        addSlider(panelX, row, colW, rowH, "Screen wake timing", 0.0F, 1.0F, SummonConfig.wakeTiming,
-                v -> SummonConfig.wakeTiming = v);
-        addSlider(panelX + colW + gap, row, colW, rowH, "Screen off timing", 0.05F, 1.0F, SummonConfig.shutdownTiming,
-                v -> SummonConfig.shutdownTiming = v);
-        row += step;
-
-        addSlider(panelX, row, colW, rowH, "Effect intensity", 0.0F, 1.0F, SummonConfig.effectIntensity,
-                v -> SummonConfig.effectIntensity = v);
-        addBoolCycle(panelX + colW + gap, row, colW, rowH, "Decor effects", SummonConfig.effectsEnabled,
-                v -> SummonConfig.effectsEnabled = v);
-    }
-
     private static List<String> bindingOptions(String action, VRInteractionProfileType active, String profileType) {
         List<String> options = new ArrayList<>();
         options.add("");
@@ -286,7 +225,6 @@ final class PhoneVrSettingsScreen extends Screen {
                 .create(x, y, w, h, Component.literal(label), (btn, value) -> {
                     setter.accept(value);
                     PhoneVrConfig.save();
-                    SummonConfig.save();
                 });
         addRenderableWidget(button);
     }
@@ -296,7 +234,6 @@ final class PhoneVrSettingsScreen extends Screen {
                 .create(x, y, w, h, Component.literal(label), (btn, value) -> {
                     setter.accept(value);
                     PhoneVrConfig.save();
-                    SummonConfig.save();
                 });
         addRenderableWidget(button);
     }
@@ -333,7 +270,6 @@ final class PhoneVrSettingsScreen extends Screen {
             public void onRelease(@NotNull MouseButtonEvent event) {
                 super.onRelease(event);
                 PhoneVrConfig.save();
-                SummonConfig.save();
             }
         });
     }
@@ -346,8 +282,7 @@ final class PhoneVrSettingsScreen extends Screen {
             case 0 -> "Pick the holding hand and fine-tune the grip pose. Reposition in VR with the Reposition binding.";
             case 1 -> "Choose the phone finish, case, screen brightness and auto-dim behaviour.";
             case 2 -> "Ray and direct touch work with the hand that is NOT holding the phone.";
-            case 3 -> "Cycle each binding through buttons of the active controller profile. Auto uses the profile default.";
-            default -> "Summon and put-away styles, speed, distance, rotation, timing and comfort. Pick styles in Style > Summon.";
+            default -> "Cycle each binding through buttons of the active controller profile. Auto uses the profile default.";
         };
         g.centeredText(this.font, hint, this.width / 2, 18, 0xFFB8C4D6);
         g.centeredText(this.font, "Saved to config/phonelink-extension/vr.properties", this.width / 2, this.height - 12, 0xFF8793A6);
@@ -356,7 +291,6 @@ final class PhoneVrSettingsScreen extends Screen {
     @Override
     public void onClose() {
         PhoneVrConfig.save();
-        SummonConfig.save();
         McVersionClientUtils.setScreen(backScreen);
     }
 

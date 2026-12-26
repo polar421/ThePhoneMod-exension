@@ -111,13 +111,6 @@ tasks.register('chessTest', JavaExec) {
     args 'unit'
 }
 
-tasks.register('summonTest', JavaExec) {
-    group = 'verification'
-    description = 'Runs the Summon Animations state machine, pose and transform tests.'
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'dev.phonelink.autoplay.summon.SummonAnimationTest'
-}
-
 tasks.register('vrTest', JavaExec) {
     group = 'verification'
     description = 'Runs The Phone Mod VR config, math, keyboard and model regression tests.'

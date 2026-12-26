@@ -6,7 +6,6 @@ An extension mod for [The Phone Mod](https://github.com/thephonemod/ThePhoneMod)
 - **Purrzle tools**: the Purrzle panel with Auto Redo and redo pause.
 - **Extra buttons**: "Buy all" in the Style Phone finishes list and the New case finishes list, and add-all buttons in lists.
 - **Navigator**: a compass and waypoint app for the phone. It shows your position, facing, biome, dimension and game time. It saves waypoints, guides you to them, converts Overworld and Nether coordinates, and marks your last death place.
-- **Summon Animations**: choose how your physical VR phone arrives in your hand and how it goes away. Pick a summon style and a put-away style separately, preview them in Style, and tune speed, distance, rotation, timing and comfort.
 - **VR phone** (optional, needs Visor): a physical 3D phone in Minecraft VR. You hold it in your hand, touch the screen, type on a phone keyboard, and your Style cases, charms and tops show in VR. See [docs/VR.md](docs/VR.md).
 
 ## Navigator app
@@ -36,37 +35,6 @@ Storage:
 - Limits: 500 waypoints per world, 512 KiB per file.
 
 Controls: tap, mouse click, scroll wheel, and the phone keyboard. In VR, use your finger or the phone ray on the 3D phone screen. The keyboard opens in the phone, not on a floating screen.
-
-## Summon Animations (VR phone)
-
-Open the **Style** app on the phone. Tap **Summon** in the top-right corner to open the **Summon Animations** category. The Style tabs (Cases, Phone, Charms, Tops) stay the same.
-
-The category has two tabs:
-
-- **Summon**: Classic Pull, Quick Pull, Flip Reveal, Slide In, Materialize, Instant.
-- **Put away**: Classic Stow, Quick Stow, Flip Away, Slide Away, Power Down, Instant Put-Away.
-
-You can select a summon style and a put-away style independently. Each row shows the name, the description and an **Equipped** mark. Tap a row to preview it. Tap **Equip** to use it. The preview loops the selected animation on a phone shape with your equipped Style case colour and charm colour. The preview uses its own sampler and never summons or puts away the real phone.
-
-Settings are in the Visor settings page **The Phone Mod VR Settings > Summon**:
-
-- Summon and put-away styles.
-- Speed, duration, movement distance and rotation intensity for summon and for put-away, separately.
-- Movement smoothing (blend between linear and eased motion).
-- Screen wake timing and screen shut-off timing.
-- Visual effect intensity, and a switch to turn decorative effects off.
-- **Reduced motion**: less movement and rotation, and no glow effects.
-- **Instant** styles: attach or hide the phone with no transition.
-
-How it works:
-
-- The animation moves the real 3D phone model. The phone matrix, display, Style case shell and charms all use the same transform, so they stay aligned and keep their real size.
-- The phone follows the tracked hand every frame. If tracking is lost, the animation pauses and the phone stays at the last tracked hand pose. When tracking returns, the animation continues.
-- If you press summon during put-away, or put-away during summon, the same animation plays backwards from the current pose. The phone does not jump.
-- Touch, ray and keyboard input work only while the phone is fully held. Input is released safely at the start of put-away.
-- The animation does not move the player's head or the VR camera.
-- The settings file is `config/phonelink-extension/summon.properties`.
-- No new inventory or ownership is added. The category uses the existing Style cosmetics and equip system. Summon styles are free to pick.
 
 ## Auto Play and scores
 

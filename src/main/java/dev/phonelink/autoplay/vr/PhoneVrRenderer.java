@@ -37,27 +37,15 @@ final class PhoneVrRenderer {
                 float u1,
                 float v1,
                 float[] caseVerts,
-                int caseLen,
-                float alpha,
-                float effect) {
-        float a = Math.max(0.0F, Math.min(1.0F, alpha));
-        if (a <= 0.001F) {
-            return;
-        }
-        boolean fade = a < 0.999F;
+                int caseLen) {
         McGlState.enableDepthTest();
         McGlState.depthFunc(GL11.GL_LEQUAL);
         McGlState.depthMask(true);
         McGlState.disableCull();
-        if (fade) {
-            McGlState.enableBlend();
-            McGlState.defaultBlendFunc();
-        } else {
-            McGlState.disableBlend();
-        }
-        McGlState.setShaderColor(1.0F, 1.0F, 1.0F, a);
+        McGlState.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 
         // Opaque body: frame, glass, bezel, camera hardware, buttons.
+        McGlState.disableBlend();
         McShaders.use(McShaders.Core.POSITION_COLOR);
         drawColored(model.opaque, phoneToView);
 
@@ -77,19 +65,14 @@ final class PhoneVrRenderer {
 
         // Dark glass area when the display is off or not yet ready.
         if (screenPower < 0.99F || !screenReady) {
-            if (fade) {
-                McGlState.enableBlend();
-                McGlState.defaultBlendFunc();
-            } else {
-                McGlState.disableBlend();
-            }
-            McGlState.setShaderColor(1.0F, 1.0F, 1.0F, a);
+            McGlState.disableBlend();
+            McGlState.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             drawOffScreen(phoneToView, screenPower);
         }
 
         // Live PhoneLink display mapped onto the screen surface.
         if (screenPower > 0.01F && screenReady) {
-            drawScreen(phoneToView, brightness * screenPower, u1, v1, a);
+            drawScreen(phoneToView, brightness * screenPower, u1, v1);
         }
 
         // Subtle glass reflections over the display.
@@ -98,14 +81,9 @@ final class PhoneVrRenderer {
             McGlState.defaultBlendFunc();
             McGlState.depthMask(false);
             McShaders.use(McShaders.Core.POSITION_COLOR);
-            McGlState.setShaderColor(1.0F, 1.0F, 1.0F, a);
+            McGlState.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             drawColored(model.glare, phoneToView);
             McGlState.depthMask(true);
-        }
-
-        // Restrained materialise / power-down glow frame. No particles, no allocation.
-        if (effect > 0.004F) {
-            drawEffect(phoneToView, effect, a);
         }
 
         // Restore Visor / vanilla friendly defaults.
@@ -120,81 +98,21 @@ final class PhoneVrRenderer {
 
     /** Draws an independent cosmetic mesh (charms follow the phone, toppers follow the head). */
     void drawCosmetic(float[] vertices, int length, Matrix4f matrix) {
-        drawCosmetic(vertices, length, matrix, 1.0F);
-    }
-
-    /** Draws a cosmetic mesh with the opacity of the phone (charms fade with the phone). */
-    void drawCosmetic(float[] vertices, int length, Matrix4f matrix, float alpha) {
         if (vertices == null || length <= 0) {
-            return;
-        }
-        float a = Math.max(0.0F, Math.min(1.0F, alpha));
-        if (a <= 0.001F) {
             return;
         }
         McGlState.enableDepthTest();
         McGlState.depthFunc(GL11.GL_LEQUAL);
         McGlState.depthMask(true);
         McGlState.disableCull();
-        if (a < 0.999F) {
-            McGlState.enableBlend();
-            McGlState.defaultBlendFunc();
-        } else {
-            McGlState.disableBlend();
-        }
-        McGlState.setShaderColor(1.0F, 1.0F, 1.0F, a);
+        McGlState.disableBlend();
+        McGlState.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         McShaders.use(McShaders.Core.POSITION_COLOR);
         drawColored(vertices, length, matrix);
         McGlState.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        McGlState.defaultBlendFunc();
-        McGlState.disableBlend();
         McGlState.enableCull();
         McGlState.depthMask(true);
         McGlState.enableDepthTest();
-    }
-
-    /**
-     * A restrained glow frame around the phone body. The frame sits in phone-local space, so it
-     * stays aligned with the real model and never moves the camera. Uses 8 quads only.
-     */
-    private static void drawEffect(Matrix4f matrix, float effect, float alpha) {
-        float e = Math.max(0.0F, Math.min(1.0F, effect));
-        float swell = 0.006F + 0.010F * (1.0F - e);
-        float hw = PhoneSpec.HALF_W + swell;
-        float hh = PhoneSpec.HALF_H + swell;
-        float z = PhoneSpec.FRONT_Z + 0.0012F;
-        float thick = 0.0025F;
-        float r = 0.55F;
-        float g = 0.85F;
-        float b = 1.0F;
-        float a = 0.28F * e * alpha;
-        if (a <= 0.004F) {
-            return;
-        }
-        McGlState.enableBlend();
-        McGlState.defaultBlendFunc();
-        McGlState.depthMask(false);
-        McShaders.use(McShaders.Core.POSITION_COLOR);
-        McGlState.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        McVertexBuilder vb = McVertexBuilder.get();
-        vb.begin(PrimitiveTopology.QUADS, POSITION_COLOR);
-        // Top, bottom, left and right bars.
-        quad(vb, matrix, -hw, hh - thick, z, hw, hh, z, r, g, b, a);
-        quad(vb, matrix, -hw, -hh, z, hw, -hh + thick, z, r, g, b, a);
-        quad(vb, matrix, -hw, -hh + thick, z, -hw + thick, hh - thick, z, r, g, b, a);
-        quad(vb, matrix, hw - thick, -hh + thick, z, hw, hh - thick, z, r, g, b, a);
-        vb.draw();
-        McGlState.depthMask(true);
-        McGlState.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-    }
-
-    private static void quad(McVertexBuilder vb, Matrix4f matrix,
-                             float x1, float y1, float z1, float x2, float y2, float z2,
-                             float r, float g, float b, float a) {
-        vb.vertex(matrix, x1, y1, z1).color(r, g, b, a).endVertex();
-        vb.vertex(matrix, x2, y1, z1).color(r, g, b, a).endVertex();
-        vb.vertex(matrix, x2, y2, z2).color(r, g, b, a).endVertex();
-        vb.vertex(matrix, x1, y2, z2).color(r, g, b, a).endVertex();
     }
 
     private static void drawColored(float[] vertices, Matrix4f matrix) {
@@ -233,12 +151,12 @@ final class PhoneVrRenderer {
         b.draw();
     }
 
-    private static void drawScreen(Matrix4f matrix, float brightness, float u1, float v1, float alpha) {
+    private static void drawScreen(Matrix4f matrix, float brightness, float u1, float v1) {
         McGlState.enableBlend();
         McGlState.defaultBlendFunc();
         McGlState.depthMask(true);
         McShaders.use(McShaders.Core.POSITION_TEX_COLOR);
-        McGlState.setShaderColor(brightness, brightness, brightness, alpha);
+        McGlState.setShaderColor(brightness, brightness, brightness, 1.0F);
         McGlState.setShaderTexture(0, PhoneScreenTexture.ID);
         float sw = PhoneSpec.SCREEN_HALF_W;
         float sh = PhoneSpec.SCREEN_HALF_H;
