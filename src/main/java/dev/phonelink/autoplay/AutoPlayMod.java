@@ -1,6 +1,7 @@
 package dev.phonelink.autoplay;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.phonelink.autoplay.nav.NavigatorManager;
 import dev.phonelink.autoplay.vr.PhoneVrConfig;
 import dev.phonelink.autoplay.vr.PhoneVrHook;
 import dev.phonelink.autoplay.vr.VrBridge;
@@ -44,6 +45,7 @@ public final class AutoPlayMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         AutoPlayConfig.load();
+        NavigatorManager.init();
         PhoneVrConfig.load();
         PhoneVrHook.installIfAvailable();
         toggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
@@ -66,6 +68,7 @@ public final class AutoPlayMod implements ClientModInitializer {
             pollVrKeys();
             PurrzleAutoPlay.onClientTick();
             DirectoryAddAll.tick();
+            NavigatorManager.tick(client);
         });
     }
 

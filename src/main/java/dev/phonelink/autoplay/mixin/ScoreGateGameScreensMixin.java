@@ -16,7 +16,7 @@ abstract class ScoreGateGameScreensMixin {
     private static int phonelinkAutoplay$lastBlockedBest = -1;
 
     @Redirect(method = "drawBlocks", at = @At(value = "FIELD",
-            target = "dev/thephonemod/Config;blocksBest:I", opcode = Opcodes.PUTSTATIC))
+            target = "Ldev/thephonemod/Config;blocksBest:I", opcode = Opcodes.PUTSTATIC))
     private static void phonelinkAutoplay$gateBlocksBest(int value) {
         if (AutoPlay.scoresAllowed()) {
             Config.blocksBest = value;

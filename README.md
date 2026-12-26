@@ -5,7 +5,36 @@ An extension mod for [The Phone Mod](https://github.com/thephonemod/ThePhoneMod)
 - **Auto Play**: buttons and AI helpers for phone games (Chess, Purrzle, Snake, Connect 4, Stacker and others). Auto Play only plays against the phone bot, never against other players.
 - **Purrzle tools**: the Purrzle panel with Auto Redo and redo pause.
 - **Extra buttons**: "Buy all" in the Style Phone finishes list and the New case finishes list, and add-all buttons in lists.
+- **Navigator**: a compass and waypoint app for the phone. It shows your position, facing, biome, dimension and game time. It saves waypoints, guides you to them, converts Overworld and Nether coordinates, and marks your last death place.
 - **VR phone** (optional, needs Visor): a physical 3D phone in Minecraft VR. You hold it in your hand, touch the screen, type on a phone keyboard, and your Style cases, charms and tops show in VR. See [docs/VR.md](docs/VR.md).
+
+## Navigator app
+
+Find the **Navigator** app on the phone home screen. Its icon is a compass.
+
+Main screen:
+
+- Your X, Y and Z position, facing, biome, dimension and game time and day.
+- A live compass with N, S, E, W, intermediate marks, your heading and the waypoint bearing.
+- **Add Waypoint**: saves your current position and dimension. You can set a name, icon and color.
+- **Waypoints**: your waypoint list. Tap a waypoint to navigate to it. You can edit, delete (with a question first), mark a favorite, sort by name or distance, and search by name.
+- **Last Death**: after you die, the app saves a Death waypoint at the place where you died. You can navigate to it or clear it. If the app has no death data, it says so.
+- **Converter**: converts Overworld and Nether coordinates (8:1). The result is an estimate only. The app also shows the Y reference. You can copy the result.
+- **Backups**: export a backup text file, or import a backup file.
+- **Settings**: set the arrival radius (1 to 64 blocks, default 4), arrival sound on or off, auto-stop on or off, and the small compass on or off.
+
+When you are inside the arrival radius, the app shows an arrival note and a message. If the waypoint is in another dimension, the app shows a warning and hides the distance.
+
+Storage:
+
+- The app keeps data in `config/phonelink-extension/navigator/`.
+- Each world or server has its own file. The file name is a short hash, not the world name or the server address.
+- Settings are in `settings.properties`. Backups are in the `backups/` folder.
+- The app does not upload data. It does not change The Phone Mod config or score data.
+- Saves are atomic. A broken file is moved to `.corrupt` and not used.
+- Limits: 500 waypoints per world, 512 KiB per file.
+
+Controls: tap, mouse click, scroll wheel, and the phone keyboard. In VR, use your finger or the phone ray on the 3D phone screen. The keyboard opens in the phone, not on a floating screen.
 
 ## Auto Play and scores
 

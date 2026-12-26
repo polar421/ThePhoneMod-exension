@@ -3,7 +3,7 @@
   "id": "phonelink_autoplay",
   "version": "${version}",
   "name": "The Phone Mod Extension",
-  "description": "Adds autoplay, Purrzle tools and extra buttons to The Phone Mod.",
+  "description": "Adds autoplay, Purrzle tools, a Navigator app and extra buttons to The Phone Mod.",
   "authors": ["local"],
   "license": "MIT",
   "icon": "assets/phonelink_autoplay/icon.png",

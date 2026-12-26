@@ -37,7 +37,7 @@ abstract class ScoreGateArcadeMixin {
     }
 
     @Redirect(method = "drawHopPlay", at = @At(value = "FIELD",
-            target = "dev/thephonemod/Config;hopBest:[I", opcode = Opcodes.GETSTATIC))
+            target = "Ldev/thephonemod/Config;hopBest:[I", opcode = Opcodes.GETSTATIC))
     private static int[] phonelinkAutoplay$gateHopBest() {
         if (AutoPlay.scoresAllowed()) {
             phonelinkAutoplay$hopGateActive = false;

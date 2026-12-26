@@ -89,6 +89,13 @@ tasks.register('purrzleTest', JavaExec) {
     mainClass = 'dev.phonelink.autoplay.PurrzleAutoPlayTest'
 }
 
+tasks.register('navigatorTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs the Navigator math, storage, backup and settings tests.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.phonelink.autoplay.NavigatorTest'
+}
+
 tasks.register('securityTest', JavaExec) {
     group = 'verification'
     description = 'Runs regression tests for the security audit fixes.'
