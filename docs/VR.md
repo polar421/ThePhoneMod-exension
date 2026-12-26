@@ -162,10 +162,9 @@ and saved by The Phone Mod.
 
 The entire The Phone Mod UI runs unchanged on the display: Contacts, Messages, Notifications, Games
 (Chess, Rhythm, Blitz, Purrzle, Stacker, Connect 4, Cards, arcade and other host games), Settings,
-Auto Play (status-bar toggle), Auto Redo / redo pause (Purrzle panel), Score Privacy and Manage My
-Scores (extension panels), game statistics, and confirmations. Host privacy/automation logic is
-reused, not reimplemented, and `Compat.phoneOpen()` is bridged to VR phone-open state while a VR
-session is active.
+Auto Play (status-bar toggle), Auto Redo / redo pause (Purrzle panel), game statistics, and
+confirmations. Host automation logic is reused, not reimplemented, and `Compat.phoneOpen()` is
+bridged to VR phone-open state while a VR session is active.
 
 ## Summon, stow, and controls
 
@@ -255,7 +254,7 @@ VisorEssentials remains optional. When installed:
   not load; The Phone Mod UI and extension panels behave as before. *(Automated checks passed; live
   desktop client not launched in this environment.)*
 - **B — Visor**: intended flow is summon, hold left/right, rotate wrist, interact with ray/direct
-  input, keyboard, scrolling, games, Auto Play/Auto Redo, Score Privacy, and all settings.
+  input, keyboard, scrolling, games, Auto Play/Auto Redo, and all settings.
   *(Not executed on an OpenXR headset here; compile/API checks and unit tests passed.)*
 - **C — Visor + VisorEssentials**: intended flow is phone plus offhand inventory suspension,
   focus arbitration, overlay indicator behavior, bow compatibility, and no controller conflicts.

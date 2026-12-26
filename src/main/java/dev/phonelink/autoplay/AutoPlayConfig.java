@@ -11,9 +11,6 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.util.LinkedHashMap;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Properties;
 
 public final class AutoPlayConfig {
@@ -29,10 +26,6 @@ public final class AutoPlayConfig {
     public static final long[] bestMs = {-1L, -1L, -1L, -1L};
     public static int chessThinkMs = 700;
     public static int chessDepth = 20;
-    public static boolean scoreUpload = false;
-    public static boolean scoreUploadRhythm = true;
-    /** Per-game upload preferences. Rhythm keeps its legacy key; other games default to off. */
-    public static final Map<String, Boolean> scoreUploadGames = new LinkedHashMap<>();
     public static int rhythmRate = 1;
     public static int addAllLimit = 50;
 
@@ -69,22 +62,6 @@ public final class AutoPlayConfig {
         totalSolveMs = Math.max(0L, number(p, "totalSolveMs", 0L));
         chessThinkMs = (int) Math.max(100L, Math.min(5000L, number(p, "chessThinkMs", 700L)));
         chessDepth = (int) Math.max(4L, Math.min(30L, number(p, "chessDepth", 20L)));
-        scoreUpload = bool(p, "scoreUpload", false);
-        scoreUploadGames.clear();
-        for (String name : p.stringPropertyNames()) {
-            if (!name.startsWith("scoreUpload.") || name.length() <= "scoreUpload.".length()) {
-                continue;
-            }
-            String game = normalizeGame(name.substring("scoreUpload.".length()));
-            if (game.isEmpty() || ScorePrivacy.RHYTHM.equals(game)) {
-                continue;
-            }
-            Boolean value = boolOrNull(p.getProperty(name));
-            if (value != null) {
-                scoreUploadGames.put(game, value);
-            }
-        }
-        scoreUploadRhythm = bool(p, "scoreUpload.rhythm", true);
         rhythmRate = AutoPlay.clampRhythmRate((int) Math.max(0L, Math.min(1000L, number(p, "rhythmRate", 1L))));
         addAllLimit = (int) Math.max(1L, Math.min(1000L, number(p, "addAllLimit", 50L)));
         for (int i = 0; i < LEVELS.length; i++) {
@@ -129,75 +106,12 @@ public final class AutoPlayConfig {
         p.setProperty("totalSolveMs", Long.toString(totalSolveMs));
         p.setProperty("chessThinkMs", Integer.toString(chessThinkMs));
         p.setProperty("chessDepth", Integer.toString(chessDepth));
-        p.setProperty("scoreUpload", Boolean.toString(scoreUpload));
-        p.setProperty("scoreUpload.rhythm", Boolean.toString(scoreUploadRhythm));
-        for (Map.Entry<String, Boolean> e : scoreUploadGames.entrySet()) {
-            if (e.getKey() != null && !e.getKey().isEmpty() && !ScorePrivacy.RHYTHM.equals(e.getKey())) {
-                p.setProperty("scoreUpload." + e.getKey(), Boolean.toString(Boolean.TRUE.equals(e.getValue())));
-            }
-        }
         p.setProperty("rhythmRate", Integer.toString(rhythmRate));
         p.setProperty("addAllLimit", Integer.toString(addAllLimit));
         for (int i = 0; i < LEVELS.length; i++) {
             p.setProperty("best." + LEVELS[i], Long.toString(bestMs[i]));
         }
         return p;
-    }
-
-    public static boolean uploadAllowed(String game) {
-        if (!scoreUpload) {
-            return false;
-        }
-        String id = normalizeGame(game);
-        if (id.isEmpty()) {
-            return false;
-        }
-        if (ScorePrivacy.RHYTHM.equals(id)) {
-            return scoreUploadRhythm;
-        }
-        return Boolean.TRUE.equals(scoreUploadGames.get(id));
-    }
-
-    public static boolean gameUploadPreference(String game) {
-        String id = normalizeGame(game);
-        if (id.isEmpty()) {
-            return false;
-        }
-        if (ScorePrivacy.RHYTHM.equals(id)) {
-            return scoreUploadRhythm;
-        }
-        return Boolean.TRUE.equals(scoreUploadGames.get(id));
-    }
-
-    public static void setGameUpload(String game, boolean enabled) {
-        String id = normalizeGame(game);
-        if (id.isEmpty()) {
-            return;
-        }
-        if (ScorePrivacy.RHYTHM.equals(id)) {
-            scoreUploadRhythm = enabled;
-        } else {
-            scoreUploadGames.put(id, enabled);
-        }
-        save();
-    }
-
-    private static String normalizeGame(String game) {
-        return game == null ? "" : game.trim().toLowerCase(Locale.ROOT);
-    }
-
-    private static Boolean boolOrNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String v = value.trim();
-        if ("true".equalsIgnoreCase(v)) {
-            return Boolean.TRUE;
-        }
-        if ("false".equalsIgnoreCase(v)) {
-            return Boolean.FALSE;
-        }
-        return null;
     }
 
     public static void save() {

@@ -24,7 +24,6 @@ public final class SecurityAuditTest {
         testConfigDefaults();
         testAutoPlayScoreGate();
         testConfigBounds();
-        testScorePrivacy();
         testConfigFileSafety();
         testUciValidation();
         testFakeEngineGuards();
@@ -48,8 +47,6 @@ public final class SecurityAuditTest {
         check(AutoPlayConfig.redoPauseMs == 0, "redo pause default");
         check(AutoPlayConfig.chessThinkMs == 700, "chess think default");
         check(AutoPlayConfig.chessDepth == 20, "chess depth default");
-        check(!AutoPlayConfig.scoreUpload, "score upload global default is off");
-        check(AutoPlayConfig.scoreUploadRhythm, "rhythm per-game default");
         check(AutoPlayConfig.rhythmRate == 1, "Keybeat rate default");
         check(AutoPlayConfig.addAllLimit == 50, "Add all limit default");
         for (long best : AutoPlayConfig.bestMs) {
@@ -102,28 +99,6 @@ public final class SecurityAuditTest {
         AutoPlayConfig.apply(badBool);
         check(!AutoPlayConfig.enabled, "unknown boolean does not enable Auto Play");
         check(AutoPlayConfig.rhythmRate == 1, "missing Keybeat rate uses fallback");
-    }
-
-    private static void testScorePrivacy() {
-        Properties off = new Properties();
-        off.setProperty("scoreUpload", "false");
-        off.setProperty("scoreUpload.rhythm", "true");
-        AutoPlayConfig.apply(off);
-        check(!ScorePrivacy.rhythmAllowed(), "global off overrides per-game on");
-        check(!ScorePrivacy.allowed("unknown"), "unknown game is blocked");
-
-        Properties rhythmOff = new Properties();
-        rhythmOff.setProperty("scoreUpload", "true");
-        rhythmOff.setProperty("scoreUpload.rhythm", "false");
-        AutoPlayConfig.apply(rhythmOff);
-        check(!ScorePrivacy.rhythmAllowed(), "per-game off blocks rhythm");
-
-        Properties bothOn = new Properties();
-        bothOn.setProperty("scoreUpload", "true");
-        bothOn.setProperty("scoreUpload.rhythm", "true");
-        AutoPlayConfig.apply(bothOn);
-        check(ScorePrivacy.rhythmAllowed(), "global and per-game on allow rhythm");
-        check(!ScorePrivacy.serverDeleteSupported(), "host has no server-side score delete");
     }
 
     private static void testConfigFileSafety() throws Exception {

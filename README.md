@@ -4,7 +4,6 @@ An extension mod for [The Phone Mod](https://github.com/thephonemod/ThePhoneMod)
 
 - **Auto Play**: buttons and AI helpers for phone games (Chess, Purrzle, Snake, Connect 4, Stacker and others). Auto Play only plays against the phone bot, never against other players.
 - **Purrzle tools**: the Purrzle panel with Auto Redo and redo pause.
-- **Score tools**: the Score Privacy panel and Manage My Scores.
 - **Extra buttons**: "Buy all" in the Style Phone finishes list and the New case finishes list, and add-all buttons in lists.
 - **VR phone** (optional, needs Visor): a physical 3D phone in Minecraft VR. You hold it in your hand, touch the screen, type on a phone keyboard, and your Style cases, charms and tops show in VR. See [docs/VR.md](docs/VR.md).
 

@@ -51,7 +51,6 @@ Key rules:
 - Contacts, messages, call log (local, no real calls).
 - Games: rebuild the small set that can be tested the fastest first, then add more.
 - Auto Play and Auto Redo for Purrzle and Chess, with an immediate stop.
-- Score Privacy: local score list, clear and manage, no upload without consent.
 - Physical 3D phone in Visor VR: hold left/right, summon, stow, reposition, ray input,
   direct finger input, on-phone keyboard, scroll, haptics.
 - Desktop phone screen and key bindings. VR keys exist only when Visor is present.
@@ -112,7 +111,7 @@ New in Handset:
 | --- | --- | --- |
 | 1. Skeleton | Gradle project, mod entry, config, data save/load | Build and data tests |
 | 2. Core + UI | State machine, phone screens, desktop host screen | Core and UI tests, live desktop run |
-| 3. Games + tools | Games, Auto Play, Auto Redo, Score Privacy | Per-feature tests, old regression cases ported |
+| 3. Games + tools | Games, Auto Play, Auto Redo | Per-feature tests, old regression cases ported |
 | 4. VR | Visor addon, model, attach, input, keyboard | Build, VR tests, live run with Visor installed |
 | 5. Polish | Settings screen, docs, configs A–D, performance pass | Full check and live runs |
 
