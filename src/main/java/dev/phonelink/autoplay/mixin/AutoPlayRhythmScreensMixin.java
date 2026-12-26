@@ -3,7 +3,9 @@ package dev.phonelink.autoplay.mixin;
 import dev.phonelink.autoplay.AutoPlay;
 import dev.phonelink.autoplay.AutoPlayConfig;
 import dev.phonelink.autoplay.MixinReflect;
+import dev.thephonemod.Config;
 import dev.thephonemod.compat.Compat;
+import dev.thephonemod.games.Rewards;
 import dev.thephonemod.media.SongPlayer;
 import dev.thephonemod.net.RhythmBoard;
 import dev.thephonemod.ui.AutoPlayRateField;
@@ -16,10 +18,16 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.Map;
+
 @Mixin(targets = "dev.thephonemod.ui.RhythmScreens")
 abstract class AutoPlayRhythmScreensMixin {
     @Shadow
     public double rhythmAutoOffset;
+    @Shadow
+    private boolean rhythmNewBest;
+    @Shadow
+    private int rhythmCoins;
 
     @Unique
     private static boolean phonelinkAutoplay$touched;
@@ -73,9 +81,36 @@ abstract class AutoPlayRhythmScreensMixin {
     }
 
     @Redirect(method = "finishRhythm", at = @At(value = "INVOKE",
+            target = "Ljava/util/Map;put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"))
+    private Object phonelinkAutoplay$gateRhythmBest(Map<?, ?> map, Object key, Object value) {
+        if (!AutoPlay.scoresAllowed()) {
+            return map.get(key);
+        }
+        return ((Map<Object, Object>) map).put(key, value);
+    }
+
+    @Redirect(method = "finishRhythm", at = @At(value = "INVOKE",
+            target = "Ldev/thephonemod/games/Rewards;earn(I)V"))
+    private void phonelinkAutoplay$gateRhythmCoins(int coins) {
+        if (AutoPlay.scoresAllowed()) {
+            Rewards.earn(coins);
+        } else {
+            this.rhythmCoins = 0;
+        }
+    }
+
+    @Redirect(method = "finishRhythm", at = @At(value = "INVOKE",
+            target = "Ldev/thephonemod/Config;setGameInt(Ljava/lang/String;I)V"))
+    private void phonelinkAutoplay$gateRhythmClears(String key, int value) {
+        if (AutoPlay.scoresAllowed()) {
+            Config.setGameInt(key, value);
+        }
+    }
+
+    @Redirect(method = "finishRhythm", at = @At(value = "INVOKE",
             target = "Ldev/thephonemod/net/RhythmBoard;submit(Ljava/lang/String;IIIII)Z"))
     private boolean phonelinkAutoplay$skipAutoPlayedScoreUpload(String song, int perfect, int great, int good, int miss, int combo) {
-        if (this.phonelinkAutoplay$autoPlayUsed) {
+        if (!AutoPlay.scoresAllowed() || this.phonelinkAutoplay$autoPlayUsed) {
             return false;
         }
         return RhythmBoard.submit(song, perfect, great, good, miss, combo);
@@ -85,5 +120,9 @@ abstract class AutoPlayRhythmScreensMixin {
     private void phonelinkAutoplay$resetRun(CallbackInfo ci) {
         this.phonelinkAutoplay$autoPlayUsed = false;
         this.phonelinkAutoplay$lastPlay = null;
+        if (!AutoPlay.scoresAllowed()) {
+            this.rhythmNewBest = false;
+            this.rhythmCoins = 0;
+        }
     }
 }

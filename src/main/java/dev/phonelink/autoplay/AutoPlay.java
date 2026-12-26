@@ -14,6 +14,11 @@ public final class AutoPlay {
         return AutoPlayConfig.enabled;
     }
 
+    /** Scores, stats, rewards and uploads are off while Auto Play is on. */
+    public static boolean scoresAllowed() {
+        return !AutoPlayConfig.enabled;
+    }
+
     public static void toggle() {
         AutoPlayConfig.enabled = !AutoPlayConfig.enabled;
         PurrzleAutoPlay.onAutoPlayChanged(AutoPlayConfig.enabled);

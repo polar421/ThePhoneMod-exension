@@ -5,7 +5,6 @@ import dev.phonelink.autoplay.MixinReflect;
 import dev.phonelink.autoplay.ai.Connect4AI;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.games.ConnectFour;
-import dev.thephonemod.games.FourOnline;
 import dev.thephonemod.ui.Gfx;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -27,18 +26,12 @@ abstract class AutoPlayPartyScreensMixin {
         if (!AutoPlay.enabled() || !Compat.phoneOpen()) {
             return;
         }
-        String mode = MixinReflect.enumName(this, "fourMode");
-        boolean online = mode.equals("ONLINE");
-        ConnectFour game = online ? FourOnline.game : this.four;
-        if (game == null || game.winner != 0 || mode.isEmpty()) {
+        // Auto Play only plays against the phone bot, never against another player.
+        if (!"BOT".equals(MixinReflect.enumName(this, "fourMode"))) {
             return;
         }
-        boolean myTurn = switch (mode) {
-            case "LOCAL" -> true;
-            case "ONLINE" -> FourOnline.myTurn();
-            default -> game.turn == 1;
-        };
-        if (!myTurn) {
+        ConnectFour game = this.four;
+        if (game == null || game.winner != 0 || game.turn != 1) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -48,11 +41,7 @@ abstract class AutoPlayPartyScreensMixin {
         this.autoPlayFourNextAt = now + 250L;
         int col = Connect4AI.choose(game, 6);
         if (col >= 0) {
-            if (online) {
-                FourOnline.drop(col);
-            } else {
-                game.drop(col);
-            }
+            game.drop(col);
         }
     }
 }

@@ -48,9 +48,13 @@ abstract class AutoPlayArcadeScreensMixin {
             this.phonelinkAutoplay$cancelChessSearch();
             return;
         }
+        // Auto Play only plays against the phone bot, never against another player.
+        if (!"BOT".equals(MixinReflect.enumName(this, "chessMode"))) {
+            this.phonelinkAutoplay$cancelChessSearch();
+            return;
+        }
         Chess c = this.board();
-        String mode = MixinReflect.enumName(this, "chessMode");
-        if (c == null || mode.isEmpty()) {
+        if (c == null) {
             this.phonelinkAutoplay$cancelChessSearch();
             return;
         }
@@ -62,6 +66,7 @@ abstract class AutoPlayArcadeScreensMixin {
                 this.autoPlayChessPly = -1;
                 if (m != null
                         && AutoPlay.enabled()
+                        && "BOT".equals(MixinReflect.enumName(this, "chessMode"))
                         && this.board() == c
                         && this.myMove(c)
                         && c.history.size() == expectedPly

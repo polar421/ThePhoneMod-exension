@@ -4,7 +4,6 @@ import dev.phonelink.autoplay.AutoPlay;
 import dev.phonelink.autoplay.ai.CardBattleAI;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.games.CardBattle;
-import dev.thephonemod.games.CardsOnline;
 import dev.thephonemod.ui.Gfx;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -28,33 +27,24 @@ abstract class AutoPlayCardScreensMixin {
         if (!AutoPlay.enabled() || !Compat.phoneOpen()) {
             return;
         }
-        boolean online = this.battleOnline;
-        CardBattle b = online ? CardsOnline.sim : this.battle;
-        if (b == null || b.winner >= 0) {
+        // Auto Play only plays against the phone bot, never against another player.
+        if (this.battleOnline) {
             return;
         }
-        if (online && (!CardsOnline.playing()
-                || System.currentTimeMillis() < CardsOnline.startsAt
-                || CardsOnline.pendingCard != null)) {
+        CardBattle b = this.battle;
+        if (b == null || b.winner >= 0) {
             return;
         }
         long now = System.currentTimeMillis();
         if (now < this.autoPlayCardNextAt) {
             return;
         }
-        int me = online ? CardsOnline.me : 0;
-        CardBattleAI.Choice ch = CardBattleAI.choose(b, me);
+        CardBattleAI.Choice ch = CardBattleAI.choose(b, 0);
         if (ch == null) {
             this.autoPlayCardNextAt = now + 120L;
             return;
         }
-        boolean played = online
-                ? CardsOnline.play(ch.card(), ch.x(), ch.y())
-                : b.playCard(0, ch.card(), ch.x(), ch.y());
-        if (played) {
-            this.autoPlayCardNextAt = now + 350L;
-        } else {
-            this.autoPlayCardNextAt = now + 120L;
-        }
+        boolean played = b.playCard(0, ch.card(), ch.x(), ch.y());
+        this.autoPlayCardNextAt = now + (played ? 350L : 120L);
     }
 }

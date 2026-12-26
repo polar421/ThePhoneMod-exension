@@ -22,6 +22,7 @@ public final class SecurityAuditTest {
 
     public static void main(String[] args) throws Exception {
         testConfigDefaults();
+        testAutoPlayScoreGate();
         testConfigBounds();
         testScorePrivacy();
         testConfigFileSafety();
@@ -54,6 +55,15 @@ public final class SecurityAuditTest {
         for (long best : AutoPlayConfig.bestMs) {
             check(best < 0L, "best score default");
         }
+    }
+
+    private static void testAutoPlayScoreGate() {
+        Properties on = new Properties();
+        on.setProperty("enabled", "true");
+        AutoPlayConfig.apply(on);
+        check(!AutoPlay.scoresAllowed(), "scores are blocked while Auto Play is on");
+        AutoPlayConfig.apply(new Properties());
+        check(AutoPlay.scoresAllowed(), "scores are allowed while Auto Play is off");
     }
 
     private static void testConfigBounds() {
