@@ -1,6 +1,7 @@
 package dev.phonelink.autoplay.mixin;
 
 import dev.phonelink.autoplay.AutoPlay;
+import dev.phonelink.autoplay.AutoPlayToast;
 import dev.thephonemod.Config;
 import dev.thephonemod.games.BeatHop;
 import dev.thephonemod.games.Chess;
@@ -22,12 +23,15 @@ abstract class ScoreGateArcadeMixin {
     @Unique
     private static final int[] phonelinkAutoplay$hopGate = new int[8];
     @Unique
+    private static final int[] phonelinkAutoplay$hopReported = new int[8];
+    @Unique
     private static boolean phonelinkAutoplay$hopGateActive;
 
     @Inject(method = "payChess", at = @At("HEAD"), cancellable = true)
     private void phonelinkAutoplay$gateChessReward(Chess c, CallbackInfo ci) {
         if (!AutoPlay.scoresAllowed()) {
             this.chessPaid = true;
+            AutoPlayToast.scoreBlocked();
             ci.cancel();
         }
     }
@@ -41,6 +45,7 @@ abstract class ScoreGateArcadeMixin {
         }
         if (!phonelinkAutoplay$hopGateActive) {
             System.arraycopy(Config.hopBest, 0, phonelinkAutoplay$hopGate, 0, phonelinkAutoplay$hopGate.length);
+            System.arraycopy(Config.hopBest, 0, phonelinkAutoplay$hopReported, 0, phonelinkAutoplay$hopReported.length);
             phonelinkAutoplay$hopGateActive = true;
         }
         return phonelinkAutoplay$hopGate;
@@ -49,6 +54,24 @@ abstract class ScoreGateArcadeMixin {
     @Redirect(method = "drawHopPlay", at = @At(value = "INVOKE",
             target = "Ldev/thephonemod/games/BeatHop;reward(I)I"))
     private static int phonelinkAutoplay$gateHopCoins(int level) {
-        return AutoPlay.scoresAllowed() ? BeatHop.reward(level) : 0;
+        if (AutoPlay.scoresAllowed()) {
+            return BeatHop.reward(level);
+        }
+        AutoPlayToast.scoreBlocked();
+        return 0;
+    }
+
+    @Inject(method = "drawHopPlay", at = @At("RETURN"))
+    private void phonelinkAutoplay$toastHopGate(CallbackInfo ci) {
+        if (AutoPlay.scoresAllowed() || !phonelinkAutoplay$hopGateActive) {
+            return;
+        }
+        for (int i = 0; i < phonelinkAutoplay$hopGate.length; i++) {
+            if (phonelinkAutoplay$hopGate[i] != phonelinkAutoplay$hopReported[i]) {
+                phonelinkAutoplay$hopReported[i] = phonelinkAutoplay$hopGate[i];
+                AutoPlayToast.scoreBlocked();
+                return;
+            }
+        }
     }
 }

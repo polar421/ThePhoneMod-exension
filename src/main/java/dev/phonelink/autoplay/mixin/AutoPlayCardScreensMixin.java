@@ -1,6 +1,7 @@
 package dev.phonelink.autoplay.mixin;
 
 import dev.phonelink.autoplay.AutoPlay;
+import dev.phonelink.autoplay.AutoPlayToast;
 import dev.phonelink.autoplay.ai.CardBattleAI;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.games.CardBattle;
@@ -29,6 +30,7 @@ abstract class AutoPlayCardScreensMixin {
         }
         // Auto Play only plays against the phone bot, never against another player.
         if (this.battleOnline) {
+            AutoPlayToast.skippedAgainstPlayer();
             return;
         }
         CardBattle b = this.battle;

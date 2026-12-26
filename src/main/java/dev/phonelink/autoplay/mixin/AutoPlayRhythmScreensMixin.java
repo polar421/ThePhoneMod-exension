@@ -2,6 +2,7 @@ package dev.phonelink.autoplay.mixin;
 
 import dev.phonelink.autoplay.AutoPlay;
 import dev.phonelink.autoplay.AutoPlayConfig;
+import dev.phonelink.autoplay.AutoPlayToast;
 import dev.phonelink.autoplay.MixinReflect;
 import dev.thephonemod.Config;
 import dev.thephonemod.compat.Compat;
@@ -84,6 +85,7 @@ abstract class AutoPlayRhythmScreensMixin {
             target = "Ljava/util/Map;put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"))
     private Object phonelinkAutoplay$gateRhythmBest(Map<?, ?> map, Object key, Object value) {
         if (!AutoPlay.scoresAllowed()) {
+            AutoPlayToast.scoreBlocked();
             return map.get(key);
         }
         return ((Map<Object, Object>) map).put(key, value);
@@ -96,6 +98,7 @@ abstract class AutoPlayRhythmScreensMixin {
             Rewards.earn(coins);
         } else {
             this.rhythmCoins = 0;
+            AutoPlayToast.scoreBlocked();
         }
     }
 
@@ -104,6 +107,8 @@ abstract class AutoPlayRhythmScreensMixin {
     private void phonelinkAutoplay$gateRhythmClears(String key, int value) {
         if (AutoPlay.scoresAllowed()) {
             Config.setGameInt(key, value);
+        } else {
+            AutoPlayToast.scoreBlocked();
         }
     }
 

@@ -1,6 +1,7 @@
 package dev.phonelink.autoplay.mixin;
 
 import dev.phonelink.autoplay.AutoPlay;
+import dev.phonelink.autoplay.AutoPlayToast;
 import dev.phonelink.autoplay.ChessAutoPlay;
 import dev.phonelink.autoplay.MixinReflect;
 import dev.phonelink.autoplay.ai.BeatHopAI;
@@ -49,7 +50,11 @@ abstract class AutoPlayArcadeScreensMixin {
             return;
         }
         // Auto Play only plays against the phone bot, never against another player.
-        if (!"BOT".equals(MixinReflect.enumName(this, "chessMode"))) {
+        String mode = MixinReflect.enumName(this, "chessMode");
+        if (!"BOT".equals(mode)) {
+            if (!mode.isEmpty()) {
+                AutoPlayToast.skippedAgainstPlayer();
+            }
             this.phonelinkAutoplay$cancelChessSearch();
             return;
         }

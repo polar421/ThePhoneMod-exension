@@ -1,6 +1,7 @@
 package dev.phonelink.autoplay.mixin;
 
 import dev.phonelink.autoplay.AutoPlay;
+import dev.phonelink.autoplay.AutoPlayToast;
 import dev.thephonemod.games.CatGrid;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -13,6 +14,7 @@ abstract class ScoreGateCatMixin {
     @Inject(method = "afterCat", at = @At("HEAD"), cancellable = true)
     private void phonelinkAutoplay$gatePurrzleReward(CatGrid p, CallbackInfo ci) {
         if (!AutoPlay.scoresAllowed()) {
+            AutoPlayToast.scoreBlocked();
             ci.cancel();
         }
     }
