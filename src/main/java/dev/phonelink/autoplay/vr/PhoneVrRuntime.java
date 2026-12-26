@@ -168,6 +168,19 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         }
         sessionActive = true;
         VrBridge.setVrSessionActive(true);
+        if (!PhoneVrConfig.enabled) {
+            if (summoned) {
+                putAway();
+            }
+            presence = 0.0F;
+            dimFactor = 1.0F;
+            screenReady = false;
+            lastFrameNs = 0L;
+            camera.updateActive(false);
+            VrBridge.setForcePhoneOpen(false);
+            updateEssentials(false);
+            return;
+        }
 
         long now = System.nanoTime();
         float dt;
@@ -356,7 +369,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
 
     @Override
     public void summon() {
-        if (!sessionActive) {
+        if (!sessionActive || !PhoneVrConfig.enabled) {
             return;
         }
         if (!summoned) {

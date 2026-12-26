@@ -52,7 +52,7 @@ public final class AutoPlayConfig {
         }
     }
 
-    static void apply(Properties p) {
+    public static void apply(Properties p) {
         enabled = bool(p, "enabled", false);
         autoRedo = bool(p, "autoRedo", true);
         redoPauseMs = (int) Math.max(0L, Math.min(Integer.MAX_VALUE, number(p, "redoPauseMs", 0L)));

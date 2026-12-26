@@ -16,6 +16,8 @@
     "AutoPlayStackerScreensMixin",
     "AutoPlaySweeperScreensMixin",
     "CompatPhoneBridgeMixin",
+    "ExtensionSettingsPhoneMixin",
+    "ExtensionSettingsScreensMixin",
     "ConfigVideoFpsMixin",
     "HandPhoneBridgeMixin",
     "NavigatorHomeMixin",

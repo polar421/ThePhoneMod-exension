@@ -45,6 +45,7 @@ public final class AutoPlayMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         AutoPlayConfig.load();
+        ScorePrivacyConfig.load();
         NavigatorManager.init();
         PhoneVrConfig.load();
         PhoneVrHook.installIfAvailable();

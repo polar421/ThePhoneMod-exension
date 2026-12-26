@@ -36,11 +36,24 @@ Storage:
 
 Controls: tap, mouse click, scroll wheel, and the phone keyboard. In VR, use your finger or the phone ray on the 3D phone screen. The keyboard opens in the phone, not on a floating screen.
 
+## Extension Settings
+
+Open the phone **Settings** app and scroll to the **Extension Settings** row (purple gear icon). It opens a page inside the phone Settings menu with these sections:
+
+- **Auto Play**: Auto Play switch, status, Chess think time, Chess depth, Keybeat rate and Add all limit.
+- **Auto Redo**: Auto Redo switch, pause between games, run statistics and a confirmed Reset statistics action.
+- **Score Privacy**: Block scores switch (blocks best scores, stats, coins and Keybeat uploads in gated games), score status and on-screen notes about limits.
+- **VR Settings**: VR phone switch, holding hand, phone scale, holding position and rotation, reset position, ray/direct touch, hand tracking, haptics, sensitivity, suspend offhand, show hand, auto-dim and display behavior.
+- **Phone Appearance**: phone finish, fallback case, screen brightness and display behavior.
+- **Navigator Settings**: arrival radius, arrival sound, stop on arrival and mini compass.
+
+Each section is its own page. Tap the back arrow on the phone or press Backspace/Escape to return to Extension Settings. At the root, back returns to the Phone Mod Settings list. All changes save at once in the extension's own config files. The extension does not edit The Phone Mod settings.
+
 ## Auto Play and scores
 
 Auto Play does not work against other players. It is skipped in Chess pass and play, Chess online, Connect Four pass and play, Connect Four online, Tower Tussle online matches and Stacker Battle. The phone shows "Auto Play skipped: playing another player".
 
-While Auto Play is ON, you cannot earn score or coins. Games save no best scores, wins, stats or game goals. They also give no coins, and Keybeat does not upload to the leaderboard. The phone shows "Auto Play ON: score not saved".
+While Auto Play or Score Privacy is ON, you cannot earn score or coins. Games save no best scores, wins, stats or game goals. They also give no coins, and Keybeat does not upload to the leaderboard. The phone shows "Auto Play ON: score not saved".
 
 ## Downloads
 

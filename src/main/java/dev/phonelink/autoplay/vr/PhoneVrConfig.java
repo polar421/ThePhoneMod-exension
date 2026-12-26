@@ -77,6 +77,9 @@ public final class PhoneVrConfig {
     public static float gripRotY = 14.0F;
     public static float gripRotZ = 0.0F;
 
+    // Master switch for the VR phone
+    public static boolean enabled = true;
+
     // Appearance / display
     public static float scale = 2.0F;
     public static PhoneAppearance appearance = PhoneAppearance.TITANIUM_GREY;
@@ -136,6 +139,7 @@ public final class PhoneVrConfig {
     }
 
     public static void resetDefaults() {
+        enabled = true;
         hand = HandSide.LEFT;
         gripOffsetX = 0.006F;
         gripOffsetY = 0.030F;
@@ -184,7 +188,7 @@ public final class PhoneVrConfig {
         saveTo(path);
     }
 
-    static void saveTo(Path path) {
+    public static void saveTo(Path path) {
         try {
             if (path == null || Files.isSymbolicLink(path)) {
                 return;
@@ -230,6 +234,7 @@ public final class PhoneVrConfig {
         p.setProperty("grip.rotation.y", fmt(gripRotY));
         p.setProperty("grip.rotation.z", fmt(gripRotZ));
         p.setProperty("phone.scale", fmt(scale));
+        p.setProperty("phone.enabled", Boolean.toString(enabled));
         p.setProperty("appearance", appearance.name());
         p.setProperty("case", caseStyle.name());
         p.setProperty("screen.brightness", fmt(brightness));
@@ -253,6 +258,7 @@ public final class PhoneVrConfig {
 
     public static void apply(Properties p) {
         resetDefaults();
+        enabled = parseBool(p, "phone.enabled", true);
         hand = parseEnum(p.getProperty("hand"), HandSide.class, HandSide.LEFT);
         gripOffsetX = clampFloat(p, "grip.offset.x", 0.006F, -0.25F, 0.25F);
         gripOffsetY = clampFloat(p, "grip.offset.y", 0.030F, -0.25F, 0.25F);

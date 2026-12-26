@@ -122,6 +122,11 @@ public final class NavigatorManager {
         return dir == null ? null : dir.resolve("settings.properties");
     }
 
+    /** Saves Navigator settings after an edit in Extension Settings. */
+    public static boolean saveSettings() {
+        return NavigatorConfig.save(settingsFile());
+    }
+
     static Path worldFile(String key) {
         Path dir = baseDir();
         return dir == null || key == null || key.isEmpty() ? null : dir.resolve("world-" + key + ".txt");

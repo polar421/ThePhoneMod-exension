@@ -14,9 +14,9 @@ public final class AutoPlay {
         return AutoPlayConfig.enabled;
     }
 
-    /** Scores, stats, rewards and uploads are off while Auto Play is on. */
+    /** Scores, stats, rewards and uploads are off while Auto Play or Score Privacy is on. */
     public static boolean scoresAllowed() {
-        return !AutoPlayConfig.enabled;
+        return !AutoPlayConfig.enabled && !ScorePrivacyConfig.blockScores;
     }
 
     public static void toggle() {

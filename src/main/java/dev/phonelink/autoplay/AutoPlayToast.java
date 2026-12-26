@@ -17,7 +17,8 @@ public final class AutoPlayToast {
             return;
         }
         lastScoreAt = now;
-        show("Auto Play ON: score not saved");
+        boolean privacy = !AutoPlayConfig.enabled && ScorePrivacyConfig.blockScores;
+        show(privacy ? "Score Privacy ON: score not saved" : "Auto Play ON: score not saved");
     }
 
     public static void skippedAgainstPlayer() {

@@ -103,6 +103,13 @@ tasks.register('securityTest', JavaExec) {
     mainClass = 'dev.phonelink.autoplay.SecurityAuditTest'
 }
 
+tasks.register('extSettingsTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs the Extension Settings config, bounds and page tests.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.phonelink.autoplay.extsettings.ExtensionSettingsTest'
+}
+
 tasks.register('chessTest', JavaExec) {
     group = 'verification'
     description = 'Runs Chess Auto Play unit and Stockfish integration tests.'
