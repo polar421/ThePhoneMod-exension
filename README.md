@@ -2,11 +2,17 @@
 
 An extension mod for [The Phone Mod](https://github.com/thephonemod/ThePhoneMod). It does not replace The Phone Mod. It adds extra features to it:
 
-- **Auto Play**: buttons and AI helpers for phone games (Chess, Purrzle, Snake, Connect 4, Stacker and others).
+- **Auto Play**: buttons and AI helpers for phone games (Chess, Purrzle, Snake, Connect 4, Stacker and others). Auto Play only plays against the phone bot, never against other players.
 - **Purrzle tools**: the Purrzle panel with Auto Redo and redo pause.
 - **Score tools**: the Score Privacy panel and Manage My Scores.
 - **Extra buttons**: "Buy all" in the Style Phone finishes list and the New case finishes list, and add-all buttons in lists.
 - **VR phone** (optional, needs Visor): a physical 3D phone in Minecraft VR. You hold it in your hand, touch the screen, type on a phone keyboard, and your Style cases, charms and tops show in VR. See [docs/VR.md](docs/VR.md).
+
+## Auto Play and scores
+
+Auto Play does not work against other players. It is skipped in Chess pass and play, Chess online, Connect Four pass and play, Connect Four online, Tower Tussle online matches and Stacker Battle. The phone shows "Auto Play skipped: playing another player".
+
+While Auto Play is ON, you cannot earn score or coins. Games save no best scores, wins, stats or game goals. They also give no coins, and Keybeat does not upload to the leaderboard. The phone shows "Auto Play ON: score not saved".
 
 ## Downloads
 
@@ -49,3 +55,12 @@ The mod JAR is written to `build/libs/phonelink-extension-1.0.0.jar`.
 5. Start the game.
 
 The extension works on desktop without Visor. The VR phone starts only when a Visor VR session is active.
+
+## Credits
+
+- **The Phone Mod Extension**: made by polar421.
+- **The Phone Mod** (host mod): made by kagaries, nickklips, reking and javadawg.
+- **Visor and VisorEssentials** (optional VR support): made by the Visor team (vmstudio).
+- **Stockfish** (optional chess engine for Chess Auto Play): made by the Stockfish developers. The extension uses it when it is installed on your computer.
+- **Fabric Loader and Fabric API**: made by FabricMC.
+- **Minecraft**: made by Mojang Studios and Microsoft.
