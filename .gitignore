@@ -1,9 +1,4 @@
 .gradle/
 build/
 run/
-release/
-.idea/
-*.iml
-*.key
-*-google.properties
-release-key.txt
+logs/

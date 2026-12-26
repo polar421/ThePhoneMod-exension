@@ -1,0 +1,39 @@
+{
+  "required": true,
+  "package": "dev.phonelink.autoplay.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "AutoPlayArcadeScreensMixin",
+    "AutoPlayCardScreensMixin",
+    "AutoPlayCatScreensMixin",
+    "AutoPlayChatScreensMixin",
+    "AutoPlayGameScreensMixin",
+    "AutoPlayPartyScreensMixin",
+    "AutoPlayPhoneInputMixin",
+    "AutoPlayPhoneUiMixin",
+    "AutoPlayRhythmScreensMixin",
+    "AutoPlaySiegeScreensMixin",
+    "AutoPlayStackerScreensMixin",
+    "AutoPlaySweeperScreensMixin",
+    "CompatPhoneBridgeMixin",
+    "ConfigVideoFpsMixin",
+    "HandPhoneBridgeMixin",
+    "VrPhoneOverlayMixin",
+    "MinecraftProfileKeyAccessor",
+    "PhoneLinkContactProfileMixin",
+    "PhoneLinkRelayClientMixin",
+    "PhoneUiBaseInvoker",
+    "ProtoChannelScoreMixin",
+    "RelayClientAccessor",
+    "RelayClientScoreMixin",
+    "RhythmBoardMixin",
+    "SongPlayerSpeedMixin",
+    "StyleBuyAllMixin",
+    "VideoFpsSettingsMixin",
+    "VrCameraPassMixin",
+    "VrCameraUiMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

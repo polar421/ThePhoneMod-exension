@@ -1,0 +1,10 @@
+{
+  "key.category.phonelink_autoplay": "The Phone Mod Extension",
+  "key.category.phonelink_autoplay.vr": "The Phone Mod VR",
+  "key.phonelink_autoplay.toggle": "Toggle Autoplay",
+  "key.phonelink_autoplay.vr_summon": "VR: Summon Phone",
+  "key.phonelink_autoplay.vr_put_away": "VR: Put Away Phone",
+  "key.phonelink_autoplay.vr_switch_hand": "VR: Switch Holding Hand",
+  "key.phonelink_autoplay.vr_reposition": "VR: Toggle Reposition Mode",
+  "key.phonelink_autoplay.vr_reset_position": "VR: Reset Phone Position"
+}

@@ -1,26 +1,26 @@
 {
   "schemaVersion": 1,
-  "id": "thephonemod",
+  "id": "phonelink_autoplay",
   "version": "${version}",
-  "name": "The Phone Mod",
-  "description": "One phone for everything: calls, texts, FaceTime, YouTube, a sharp fast camera, charms and cases, folders, a useful lock screen and goals for everything. Works across servers.",
-  "authors": ["kagaries", "nickklips", "reking", "javadawg"],
+  "name": "The Phone Mod Extension",
+  "description": "Adds autoplay, Purrzle tools and extra buttons to The Phone Mod.",
+  "authors": ["local"],
   "license": "MIT",
-  "icon": "assets/thephonemod/icon.png",
+  "icon": "assets/phonelink_autoplay/icon.png",
   "environment": "client",
   "entrypoints": {
-    "client": ["dev.thephonemod.compat.Start"],
-    "voicechat": ["dev.thephonemod.voice.PhoneVoicechat"]
+    "client": ["dev.phonelink.autoplay.AutoPlayMod"]
   },
-  "mixins": ["thephonemod.mixins.json"],
-  "depends": { "fabricloader": ">=0.17.0", "fabric-api": "*", "minecraft": "${minecraft}", "java": ">=${java}" },
-  "breaks": { "phonelink": "*", "pixelphone": "*", "pixellink": "*" },
-  "suggests": { "voicechat": "*" },
-  "jars": [
-    { "file": "META-INF/jars/concentus-1.0.2.jar" },
-    { "file": "META-INF/jars/jcef-api-146.0.10.jar" },
-    { "file": "META-INF/jars/jcodec-0.2.5.jar" },
-    { "file": "META-INF/jars/jcodec-javase-0.2.5.jar" },
-    { "file": "META-INF/jars/thephonemod-browser.jar" }
-  ]
+  "mixins": ["phonelink_autoplay.mixins.json", "phonelink_autoplay_visor.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.17.0",
+    "fabric-api": "*",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "thephonemod": ">=1.2.2"
+  },
+  "suggests": {
+    "visor": ">=0.6.1",
+    "visor_essentials": ">=0.6.1"
+  }
 }

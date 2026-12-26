@@ -1,308 +1,135 @@
 plugins {
-    id 'java'
-    id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
-    id 'net.fabricmc.fabric-loom-remap' version "${loom_version}" apply false
-    id 'net.neoforged.moddev' version '2.0.151' apply false
-    id 'com.gradleup.shadow' version '9.6.1' apply false
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
-// src/main is shared, version specific code is in the folders listed here
-def versions = [
-    '26.3'   : [api: '0.169.0+26.3', java: 25, remap: false, src: ['main', 'mc26', 'mc26.3']],
-    '26.2'   : [api: '0.161.2+26.2', java: 25, remap: false, src: ['main', 'mc26', 'glfw', 'mc26.2']],
-    '1.21.11': [api: '0.141.7+1.21.11', java: 21, remap: true, src: ['main', 'glfw', 'mc1.21.11']],
-    '1.21.1' : [api: '0.116.19+1.21.1', java: 21, remap: true, src: ['main', 'glfw', 'mc1.21.1'], old: true],
-    '1.21.1-neoforge': [neoforge: '21.1.259', java: 21, src: ['main', 'glfw', 'mc1.21.1', 'neoforge1.21.1'], old: true],
-]
-// For versions marked old: classes that got a new name since get the old one back, and what those versions don't have is left out
-def renames = [
-    'net.minecraft.resources.Identifier': 'net.minecraft.resources.ResourceLocation',
-    'net.minecraft.util.Util'           : 'net.minecraft.Util',
-    'net.minecraft.client.renderer.SubmitNodeCollector'   : 'net.minecraft.client.renderer.MultiBufferSource',
-    'net.minecraft.client.renderer.rendertype.RenderTypes': 'net.minecraft.client.renderer.RenderType',
-    'net.minecraft.client.renderer.rendertype.RenderType' : 'net.minecraft.client.renderer.RenderType',
-]
-def skip = [
-    'dev/thephonemod/compat/McefPlayer.java', 'dev/thephonemod/compat/PhoneLookHolder.java', 'dev/thephonemod/mixin/AvatarLookStateMixin.java',
-    'dev/thephonemod/mixin/LivingRendererAccessor.java',
-]
-def bundled = ['concentus-1.0.2', 'jcodec-0.2.5', 'jcodec-javase-0.2.5', 'jcef-api-146.0.10']
-def browserJar = tasks.register('browserJar', Jar) {
-    archiveFileName = 'thephonemod-browser.jar'
-    destinationDirectory = layout.buildDirectory.dir('browser')
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
 }
 
-allprojects {
-    group = rootProject.maven_group
-    version = rootProject.mod_version
-    tasks.withType(JavaCompile).configureEach {
-        options.encoding = 'UTF-8'
-        options.compilerArgs += ['-Xmaxerrs', '2000', '-nowarn']
-    }
-}
-
-subprojects {
-    def v = versions[project.name]
-    def mc = project.name.replace('-neoforge', '')
-    def home = rootProject.projectDir
-    apply plugin: v.neoforge ? 'net.neoforged.moddev' : v.remap ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
-    version = "${rootProject.mod_version}+${project.name}"
-    base { archivesName = rootProject.archives_base_name }
-
-    repositories {
-        mavenCentral()
-        maven { name = 'Henkelmax'; url = 'https://maven.maxhenkel.de/repository/public' }
-    }
-
-    // Old versions: a file replaces the one with the same name in the folders before it
-    def javaDirs = v.src.collect { new File(home, "src/${it}/java") }
-    if (v.old) {
-        def dirs = javaDirs
-        def own = dirs.last()
-        def shared = dirs.init()
-        def adapt = tasks.register('adaptSources', Sync) {
-            inputs.dir own
-            inputs.property 'renames', renames
-            shared.eachWithIndex { dir, i ->
-                from(dir) {
-                    exclude { !it.directory && (skip.contains(it.path) || dirs.drop(i + 1).any { d -> new File(d, it.path).exists() }) }
-                }
-            }
-            into layout.buildDirectory.dir('adapted')
-            filter { line ->
-                renames.each { now, then ->
-                    line = line.replace(now, then).replaceAll("\\b${now.tokenize('.').last()}\\b", then.tokenize('.').last())
-                }
-                line
-            }
-            filteringCharset = 'UTF-8'
-        }
-        javaDirs = [adapt, own]
-    }
-
-    sourceSets {
-        main {
-            java.srcDirs = javaDirs
-            resources.srcDirs = v.src.collect { new File(home, "src/${it}/resources") }
-        }
-        mcef {
-            java.srcDirs = v.old ? [] : [new File(home, 'src/mcef/java'), new File(home, "src/mcef/${mc == '26.3' ? 'renderpearl' : 'blaze3d'}")]
-            compileClasspath += sourceSets.main.compileClasspath
-        }
-        main { compileClasspath += sourceSets.mcef.output }
-        devtest {
-            def dirs = ['devtest', "devtest-${mc}"] + (v.neoforge ? ['devtest-1.21.1-neoforge'] : [])
-            if (v.neoforge) {
-                java.exclude { it.file.path.replace('\\', '/').endsWith('/devtest/java/dev/thephonemoddev/Start.java') }
-                resources.exclude 'fabric.mod.json'
-            }
-            java.srcDirs = dirs.collect { new File(home, "src/${it}/java") }
-            resources.srcDirs = dirs.collect { new File(home, "src/${it}/resources") }
-            compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
-            runtimeClasspath += sourceSets.main.runtimeClasspath
-        }
-    }
-
-    configurations { prodMods; inside }
-    dependencies {
-        if (!v.neoforge) {
-            minecraft "com.mojang:minecraft:${mc}"
-            prodMods "net.fabricmc.fabric-api:fabric-api:${v.api}"
-        }
-        if (v.neoforge) {
-            bundled.findAll { !it.startsWith('jcef') }.each { n -> inside files(new File(home, "libs/${n}.jar")) }
-        } else if (v.remap) {
-            mappings loom.officialMojangMappings()
-            modImplementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
-            modImplementation "net.fabricmc.fabric-api:fabric-api:${v.api}"
-        } else {
-            implementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
-            implementation "net.fabricmc.fabric-api:fabric-api:${v.api}"
-        }
-        bundled.each { n -> implementation files(new File(home, "libs/${n}.jar")) }
-        implementation files(browserJar)
-        compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.27'
-    }
-
-    if (v.neoforge) {
-        neoForge { version = v.neoforge }
-        // The voice chat jar is made for a newer Java than the game
-        tasks.withType(JavaCompile).configureEach { javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) } }
-    } else loom {
-        mods {
-            thephonemod { sourceSet sourceSets.main }
-            thephonemoddev { sourceSet sourceSets.devtest }
-        }
-        runs {
-            ['A', 'B'].each { who ->
-                register("client${who}") {
-                    client()
-                    source sourceSets.devtest
-                    runDir "../../run/${mc}/${who}"
-                    programArgs '--username', "Tester${who}", '--width', '1280', '--height', '720'
-                    vmArgs '-Dthephonemod.selftest=1', '-Xmx1536m'
-                }
-            }
-        }
-    }
-
-    tasks.withType(JavaCompile).configureEach { options.release = v.java }
-
-    processResources {
-        if (v.neoforge) {
-            exclude { it.path == 'fabric.mod.json' && !it.file.path.contains('neoforge') }
-        }
-        def values = [version: project.version.toString(), minecraft: "~${mc}".toString(), java: v.java.toString()]
-        inputs.properties values
-        filesMatching(['fabric.mod.json', 'thephonemod.mixins.json', 'META-INF/neoforge.mods.toml']) { expand values }
-    }
-
-    jar {
-        from(new File(home, 'libs')) {
-            include bundled.findAll { !v.neoforge || it.startsWith('jcef') }.collect { "${it}.jar" }
-            into 'META-INF/jars'
-        }
-        from(browserJar) { into 'META-INF/jars' }
-        if (v.neoforge) { destinationDirectory = layout.buildDirectory.dir('tmp/plain') }
-    }
-    if (v.neoforge) {
-        // Other mods can have the same libraries, so these get names of their own
-        tasks.register('modJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
-            from zipTree(jar.archiveFile)
-            configurations = [project.configurations.inside]
-            exclude 'META-INF/maven/**', 'git.properties', 'org/jcodec/testing/**'
-            ['io.github.jaredmdobson.concentus', 'org.jcodec', 'net.sourceforge.jaad'].each { relocate it, "dev.thephonemod.libs.${it.tokenize('.').last()}" }
-        }
-    }
-
-    processDevtestResources {
-        def m = [mixins: v.src.contains('glfw') ? '"quiet.mixins.json"' : '']
-        inputs.properties m
-        filesMatching('fabric.mod.json') { expand m }
-    }
-    tasks.register('devtestJar', Jar) {
-        archiveClassifier = 'driver'
-        destinationDirectory = layout.buildDirectory.dir(v.remap ? 'tmp/driver' : 'driver')
-        from sourceSets.devtest.output
-    }
-    if (v.remap) {
-        tasks.register('remapDevtestJar', net.fabricmc.loom.task.RemapJarTask) {
-            inputFile = devtestJar.archiveFile
-            archiveClassifier = 'driver'
-            destinationDirectory = layout.buildDirectory.dir('driver')
-        }
-    }
-
-    // Runs the built jar like a launcher would: gradlew :1.21.11:prodClient -Pwho=A uses run/1.21.11/A
-    def who = providers.gradleProperty('who').getOrElse('prod')
-    if (!v.neoforge) tasks.register('prodClient', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
-        group = 'phone'
-        mods.setFrom(configurations.prodMods)
-        outputs.upToDateWhen { false }
-        runDir = new File(home, "run/${mc}/${who}")
-        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(v.java) }
-        jvmArgs.addAll("-Xmx${providers.gradleProperty('mem').getOrElse('1536m')}", '-Dthephonemod.selftest=1')
-        programArgs.addAll('--username', "Tester${who}", '--width', '1280', '--height', '720')
-    }
-}
-
-
-sourceSets {
-    main { java.srcDirs = []; resources.srcDirs = [] }
-    browserApi {
-        java.srcDirs = ['src/main/java']
-        java.include 'dev/thephonemod/browser/api/**'
-        resources.srcDirs = []
-    }
-    relay {
-        compileClasspath = files('libs/relay/relay-base.jar')
-    }
-    // Nested mod, the CEF classes have to be in org.cef.browser
-    browser {
-        java.srcDirs = ['src/browser/java']
-        resources.srcDirs = ['src/browser/resources']
-        compileClasspath = files('libs/jcef-api-146.0.10.jar') + browserApi.output
-    }
-    paper {
-        java.srcDirs = ['src/paper/java']
-        resources.srcDirs = ['src/paper/resources']
-        compileClasspath += sourceSets.relay.output
-    }
-}
 repositories {
     mavenCentral()
-    maven { name = 'Paper'; url = 'https://repo.papermc.io/repository/maven-public/' }
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content {
+            includeGroup 'maven.modrinth'
+        }
+    }
 }
+
+def phoneModJar = file('libs/the-phone-mod-1.2.2+26.3.jar')
+def phoneModSha256 = '17b5f05e8ea93b782ce2a95110eff17c5fa0b0a5b113ca38088b820ad8e91405'
+
 dependencies {
-    paperCompileOnly 'io.papermc.paper:paper-api:26.3.build.277-stable'
-}
-jar.enabled = false
-tasks.named('compileBrowserJava') { options.release = 21 }
-tasks.named('compileBrowserApiJava') { options.release = 21 }
-browserJar.configure { from sourceSets.browser.output }
-
-// The relay supports Java 17+
-tasks.named('compileRelayJava') { options.release = 17 }
-
-tasks.register('relayJar', Jar) {
-    description = 'Builds the relay: relay-base.jar, with the parts in src/relay replaced.'
-    group = 'phone'
-    archiveFileName = 'the-phone-mod-relay.jar'
-    destinationDirectory = file('release/relay')
-    from sourceSets.relay.output
-    from(zipTree('libs/relay/relay-base.jar')) {
-        exclude 'dev/thephonemod/relay/RelayActivities*.class', 'dev/thephonemod/relay/RelayCore*.class', 'META-INF/MANIFEST.MF'
-    }
-    manifest { attributes 'Main-Class': 'dev.thephonemod.relay.Start' }
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    compileOnly files(phoneModJar)
+    // Optional at runtime: Visor API only, never bundled into the extension JAR.
+    compileOnly 'maven.modrinth:visor:0.6.1+mc26.3-fabric:api'
 }
 
-processPaperResources {
-    def m = [version: rootProject.relay_version]
-    inputs.properties m
-    filesMatching('plugin.yml') { expand m }
-}
-tasks.named('compilePaperJava') { options.release = 25 }
-
-tasks.register('relayPlugin', Jar) {
-    description = 'Builds the relay as a plugin for a Paper server.'
-    group = 'phone'
-    archiveFileName = "ThePhoneModRelay-Paper-${rootProject.relay_version}.jar"
-    destinationDirectory = file('release/relay')
-    doFirst { fileTree('release/relay') { include 'ThePhoneModRelay-Paper-*.jar' }.each { it.delete() } }
-    from sourceSets.paper.output
-    from(zipTree(tasks.named('relayJar').flatMap { it.archiveFile })) { exclude 'META-INF/MANIFEST.MF', 'dev/thephonemod/relay/Start*.class' }
-    manifest { attributes 'paperweight-mappings-namespace': 'mojang' }
-}
-
-// gradlew release [-Pkey=path/to/the-phone-mod-release.key]
-tasks.register('release') {
-    description = 'Puts the mod for every Minecraft version, the relay and, with a key, signed updates in the release folder.'
-    group = 'phone'
-    dependsOn 'relayJar', 'relayPlugin'
-    versions.each { mc, v -> dependsOn ":${mc}:${v.neoforge ? 'modJar' : v.remap ? 'remapJar' : 'jar'}" }
-    def names = versions.keySet().collectEntries { [(it): "the-phone-mod-${rootProject.mod_version}+${it}.jar".toString()] }
-    def built = names.collectEntries { mc, n -> [(n): file("versions/${mc}/build/libs/${n}")] }
-    def relay = tasks.named('relayJar').flatMap { it.archiveFile }
-    def out = file('release')
-    def keyPath = providers.gradleProperty('key').orNull
-    def java = "${System.getProperty('java.home')}/bin/java"
+tasks.register('verifyPhoneModJar') {
+    group = 'verification'
+    description = 'Checks that the pinned The Phone Mod host JAR has the expected SHA-256.'
+    inputs.file(phoneModJar)
     doLast {
-        out.listFiles()?.findAll { it.name ==~ /the-phone-mod-.*\.jar/ }?.each { it.delete() }
-        built.each { n, f -> new File(out, n).bytes = f.bytes }
-        if (keyPath == null) {
-            println 'No key given, so no update was signed. Use: gradlew release -Pkey=C:/path/to/the-phone-mod-release.key'
-            return
+        if (!phoneModJar.isFile()) {
+            throw new GradleException("Missing pinned host JAR: ${phoneModJar}")
         }
-        def updates = new File(out, 'updates')
-        updates.mkdirs()
-        built.each { n, f ->
-            def jar = new File(updates, n)
-            jar.bytes = f.bytes
-            def p = new ProcessBuilder(java, '-jar', relay.get().asFile.path, '--sign', new File(keyPath).absolutePath, jar.path).inheritIO().start()
-            if (p.waitFor() != 0 || !new File(updates, n + '.sig').exists()) {
-                throw new GradleException("The update for ${n} could not be signed")
-            }
+        def digest = java.security.MessageDigest.getInstance('SHA-256').digest(phoneModJar.bytes)
+        def actual = digest.collect { String.format('%02x', it) }.join()
+        if (actual != phoneModSha256) {
+            throw new GradleException("The Phone Mod host JAR checksum mismatch: expected ${phoneModSha256}, got ${actual}")
         }
-        println 'Copy the jars and their .sig files from release/updates into the relay\'s updates folder. Phones that are online hear about it within seconds.'
     }
+}
+
+tasks.named('compileJava') {
+    dependsOn 'verifyPhoneModJar'
+}
+
+processResources {
+    inputs.property "version", project.version
+
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+    it.options.encoding = 'UTF-8'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+sourceSets {
+    test {
+        java.srcDirs = ['src/test/java']
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+
+tasks.named('test') {
+    enabled = false
+}
+
+tasks.register('purrzleTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs the Purrzle autoplay tests.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.phonelink.autoplay.PurrzleAutoPlayTest'
+}
+
+tasks.register('securityTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs regression tests for the security audit fixes.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.phonelink.autoplay.SecurityAuditTest'
+}
+
+tasks.register('scorePrivacyTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs regression tests for score privacy, upload pathways and local/online score management.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.phonelink.autoplay.ScorePrivacyTest'
+}
+
+tasks.register('chessTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs Chess Auto Play unit and Stockfish integration tests.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.phonelink.autoplay.ChessAutoPlayTest'
+    args 'unit'
+}
+
+tasks.register('vrTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs The Phone Mod VR config, math, keyboard and model regression tests.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.phonelink.autoplay.vr.PhoneVrTest'
+}
+
+tasks.register('chessBenchmark', JavaExec) {
+    group = 'verification'
+    description = 'Runs Chess Auto Play against the in-game Expert bot.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.phonelink.autoplay.ChessAutoPlayTest'
+    args 'benchmark'
+}
+
+tasks.register('chessBaseline', JavaExec) {
+    group = 'verification'
+    description = 'Runs the old The Phone Mod HARD autoplay against the in-game Expert bot.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.phonelink.autoplay.ChessAutoPlayTest'
+    args 'baseline'
 }
