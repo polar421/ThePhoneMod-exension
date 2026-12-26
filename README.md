@@ -58,9 +58,6 @@ The extension works on desktop without Visor. The VR phone starts only when a Vi
 
 ## Credits
 
-- **The Phone Mod Extension**: made by polar421.
 - **The Phone Mod** (host mod): made by kagaries, nickklips, reking and javadawg.
 - **Visor and VisorEssentials** (optional VR support): made by the Visor team (vmstudio).
 - **Stockfish** (optional chess engine for Chess Auto Play): made by the Stockfish developers. The extension uses it when it is installed on your computer.
-- **Fabric Loader and Fabric API**: made by FabricMC.
-- **Minecraft**: made by Mojang Studios and Microsoft.
