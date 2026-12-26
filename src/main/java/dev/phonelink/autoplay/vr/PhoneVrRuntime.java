@@ -3,6 +3,9 @@ package dev.phonelink.autoplay.vr;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.Window;
 import dev.thephonemod.ThePhoneMod;
+import dev.phonelink.autoplay.summon.SummonAnimator;
+import dev.phonelink.autoplay.summon.SummonPose;
+import dev.phonelink.autoplay.summon.SummonTransform;
 import dev.phonelink.autoplay.vr.PhoneVrKeyboard.Key;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.compat.PhoneScreenTexture;
@@ -96,7 +99,14 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
 
     // Lifecycle / animation state.
     private boolean sessionActive;
-    private boolean summoned;
+    private final SummonAnimator anim = new SummonAnimator();
+    private final SummonPose pose = new SummonPose();
+    private final Matrix4f lastHandToView = new Matrix4f();
+    private boolean haveLastHand;
+    private final Vector3f lastWorldPos = new Vector3f();
+    private final Matrix4f lastWorldRot = new Matrix4f();
+    private boolean haveLastWorld;
+    private boolean wasVisible;
     private boolean awake;
     private float presence;
     private float dimFactor = 1.0F;
@@ -182,41 +192,46 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         cosmetics.update(frameSeq, timeSeconds);
         updateRemoteTops(timeSeconds);
 
-        float target = summoned ? 1.0F : 0.0F;
-        float speed = summoned ? 7.5F : 8.5F;
-        presence += (target - presence) * Math.min(1.0F, dt * speed);
-        if (Math.abs(target - presence) < 0.002F) {
-            presence = target;
-        }
+        // Advance the summon / put-away state machine. Progress pauses when Visor is not
+        // focused or the holding controller pose is unavailable, so it never uses a stale pose.
+        boolean focused = state.isFocused();
+        boolean trackingOk = focused && hasHoldingPose();
+        anim.update(dt, focused, trackingOk);
+        anim.sample(pose);
+        presence = SummonAnimator.visibility(anim.state(), pose);
+        boolean visible = anim.isVisible();
+        awake = visible;
+        boolean held = anim.isHeld();
 
-        boolean idle = summoned && PhoneVrConfig.autoDimSeconds > 0 && state.isFocused()
+        boolean idle = held && PhoneVrConfig.autoDimSeconds > 0 && focused
                 && (now - lastInteractionNs) > PhoneVrConfig.autoDimSeconds * 1_000_000_000L;
         float dimTarget = idle ? 0.35F : 1.0F;
         dimFactor += (dimTarget - dimFactor) * Math.min(1.0F, dt * 3.0F);
 
-        VrBridge.setForcePhoneOpen(summoned && presence > 0.02F);
+        VrBridge.setForcePhoneOpen(visible);
 
         PhoneUi cameraUi = ThePhoneMod.ui();
-        boolean cameraPreview = summoned && awake && presence > 0.3F
+        boolean cameraPreview = held && awake && presence > 0.3F
                 && cameraUi != null && cameraUi.inCameraApp();
         camera.updateActive(cameraPreview);
 
         // Render the phone display texture once per frame, outside the stereo eye passes.
         // Rendering it inside the left-eye pass changes the GL/render target state and makes the
         // phone disappear from the left eye.
-        if (presence > 0.001F) {
+        if (presence > 0.001F && awake && pose.screen > 0.005F) {
             refreshUiSize();
             refreshScreenTexture();
         } else {
             screenReady = false;
         }
 
-        if (summoned) {
+        if (visible) {
+            wasVisible = true;
             updateEssentials(true);
         } else {
             updateEssentials(false);
-            if (presence <= 0.0001F) {
-                presence = 0.0F;
+            if (wasVisible) {
+                wasVisible = false;
                 onFullyStowed();
             }
         }
@@ -228,7 +243,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         if (!sessionActive || event.getState().isOff()) {
             return;
         }
-        if (!summoned && presence <= 0.02F) {
+        if (!anim.isVisible()) {
             return;
         }
         if (PhoneVrConfig.showHoldingHand) {
@@ -293,10 +308,13 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
             return;
         }
         if (updater) {
-            if (state.isFocused()) {
+            // Touch interaction is enabled only while the phone is fully held. During playback
+            // and put-away the pointer and keyboard are released safely.
+            if (state.isFocused() && anim.isHeld()) {
                 processInteraction(event.getRenderPass(), tmpPhone);
             } else {
                 releaseInteraction();
+                overlay.keyboardVisible = false;
                 overlay.pointerVisible = false;
                 heldKey = null;
                 overlay.pressedKey = "";
@@ -305,27 +323,36 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
 
         float power = screenPower();
         float brightness = PhoneVrConfig.brightness * dimFactor;
+        float alpha = clamp01(pose.alpha);
+        float effect = clamp01(pose.effect);
         // An equipped PhoneLink Style case replaces the local fallback case shell.
         PhoneVrConfig.CaseStyle fallbackCase = cosmetics.hasCase()
                 ? PhoneVrConfig.CaseStyle.NONE : PhoneVrConfig.caseStyle;
         PhoneModel.Baked model = PhoneModel.get(PhoneVrConfig.appearance, fallbackCase);
         renderer.render(tmpPhone, model, power, brightness, screenReady, u1, v1,
-                cosmetics.hasCase() ? cosmetics.caseVertices() : null, cosmetics.caseLength());
+                cosmetics.hasCase() ? cosmetics.caseVertices() : null, cosmetics.caseLength(),
+                alpha, effect);
         if (cosmetics.hasCharm()) {
-            renderer.drawCosmetic(cosmetics.charmVertices(), cosmetics.charmLength(), tmpPhone);
+            renderer.drawCosmetic(cosmetics.charmVertices(), cosmetics.charmLength(), tmpPhone, alpha);
         }
     }
 
     private void shutdown() {
         releaseInteraction();
-        if (!summoned && presence <= 0.0F && !sessionActive) {
+        if (!anim.isVisible() && presence <= 0.0F && !sessionActive) {
             return;
         }
         PhoneUi ui = ThePhoneMod.ui();
         if (ui != null && ui.isTyping()) {
             ui.keyPressed(41, 0, 0);
         }
-        summoned = false;
+        anim.forceStowed();
+        pose.reset();
+        pose.alpha = 0.0F;
+        pose.screen = 0.0F;
+        wasVisible = false;
+        haveLastHand = false;
+        haveLastWorld = false;
         awake = false;
         presence = 0.0F;
         repositionMode = false;
@@ -345,11 +372,21 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
 
     private void onFullyStowed() {
         awake = false;
+        presence = 0.0F;
+        anim.forceStowed();
+        pose.reset();
+        pose.alpha = 0.0F;
+        pose.screen = 0.0F;
+        releaseInteraction();
         repositionMode = false;
         repositionDragActive = false;
         screenReady = false;
         overlay.active = false;
+        overlay.keyboardVisible = false;
         overlay.pointerVisible = false;
+        overlay.pressedKey = "";
+        VrBridge.setForcePhoneOpen(false);
+        updateEssentials(false);
     }
 
     // ------------------------------------------------------------ control sink
@@ -359,27 +396,36 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         if (!sessionActive) {
             return;
         }
-        if (!summoned) {
-            summoned = true;
-            presence = Math.max(presence, 0.01F);
-            if (PhoneVrConfig.displayBehavior == PhoneVrConfig.DisplayBehavior.WAKE_ON_SUMMON) {
-                awake = true;
-            } else {
-                awake = true;
-            }
+        if (anim.requestSummon()) {
+            // Start the selected summon animation from the stowed pose.
+            awake = true;
             lastInteractionNs = System.nanoTime();
+            anim.sample(pose);
+            presence = SummonAnimator.visibility(anim.state(), pose);
             VrBridge.setForcePhoneOpen(true);
             updateEssentials(true);
-        } else {
+            if (PhoneVrConfig.haptics) {
+                haptic(holdingHandType(), 0.03F);
+            }
+            if (anim.state() == SummonAnimator.State.STOWED) {
+                onFullyStowed();
+            }
+        } else if (anim.isVisible()) {
+            // Duplicate summon press: keep the phone awake, do not restart the animation.
             awake = true;
+            lastInteractionNs = System.nanoTime();
         }
     }
 
     @Override
     public void putAway() {
-        if (!summoned) {
+        if (anim.state() == SummonAnimator.State.STOWED) {
             return;
         }
+        if (!anim.requestPutAway()) {
+            return;
+        }
+        // Stop touch interaction safely at the start of the put-away animation.
         PhoneUi ui = ThePhoneMod.ui();
         if (ui != null && ui.isTyping()) {
             ui.keyPressed(41, 0, 0);
@@ -389,12 +435,14 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         overlay.pointerVisible = false;
         overlay.pressedKey = "";
         heldKey = null;
-        summoned = false;
-        awake = false;
         repositionMode = false;
         repositionDragActive = false;
-        VrBridge.setForcePhoneOpen(false);
-        updateEssentials(false);
+        anim.sample(pose);
+        presence = SummonAnimator.visibility(anim.state(), pose);
+        if (anim.state() == SummonAnimator.State.STOWED) {
+            // Instant put-away finishes at once.
+            onFullyStowed();
+        }
     }
 
     @Override
@@ -416,7 +464,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         if (!sessionActive) {
             return;
         }
-        if (!summoned) {
+        if (!anim.isHeld()) {
             toast("Summon the phone first");
             return;
         }
@@ -456,14 +504,33 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
 
     private boolean computePhoneMatrix(VRRenderPass pass, Matrix4f dest) {
         VRLocalPlayer localPlayer = VisorAPI.client().getVRLocalPlayer();
-        VRPlayerPoseClient pose = localPlayer.getPoseData(PlayerPoseType.RENDER);
-        VRPose cam = pose.getCameraPose(pass);
+        if (localPlayer == null) {
+            return false;
+        }
+        VRPlayerPoseClient poseData = localPlayer.getPoseData(PlayerPoseType.RENDER);
+        if (poseData == null) {
+            return false;
+        }
+        VRPose cam = poseData.getCameraPose(pass);
+        if (cam == null) {
+            return false;
+        }
         HandType holdType = holdingHandType();
-        VRPose hand = pose.getBody() != null
-                ? pose.getBody().getHand(holdType).getPose()
-                : pose.getGripHand(holdType);
+        VRPose hand = poseData.getBody() != null
+                ? poseData.getBody().getHand(holdType).getPose()
+                : poseData.getGripHand(holdType);
         if (hand == null) {
-            hand = pose.getGripHand(holdType);
+            hand = poseData.getGripHand(holdType);
+        }
+        if (hand == null || hand.getPosition() == null || hand.getRotation() == null) {
+            // Controller tracking unavailable: keep the last tracked hand pose so the phone
+            // stays attached to where the hand was, instead of jumping to an old origin.
+            if (!haveLastHand) {
+                return false;
+            }
+            dest.set(lastHandToView);
+            applyGripTransform(dest);
+            return true;
         }
         tmpCamPos.set(cam.getPosition());
         tmpCamToView.set(cam.getRotation()).transpose();
@@ -473,14 +540,15 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         tmpHandToView.set(tmpCamToView).translate(tmpVec);
         tmpRot.set(hand.getRotation()).invert().transpose();
         tmpHandToView.mul(tmpRot);
-        float worldScale = pose.getWorldScale();
+        float worldScale = poseData.getWorldScale();
         if (worldScale > 0.0F) {
             tmpHandToView.scale(worldScale, worldScale, worldScale);
         }
+        lastHandToView.set(tmpHandToView);
+        haveLastHand = true;
 
-        float slide = summonSlide();
         dest.set(tmpHandToView);
-        applyGripTransform(dest, slide);
+        applyGripTransform(dest);
         return true;
     }
 
@@ -604,54 +672,72 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         if (hand == null) {
             hand = pose.getGripHand(holdType);
         }
-        if (hand == null) {
-            return false;
+        if (hand == null || hand.getPosition() == null || hand.getRotation() == null) {
+            if (!haveLastWorld) {
+                return false;
+            }
+            dest.identity().translate(lastWorldPos.x(), lastWorldPos.y(), lastWorldPos.z());
+            dest.mul(lastWorldRot);
+            tmpRot.identity().scale(pose.getWorldScale() > 0.0F ? pose.getWorldScale() : 1.0F);
+            dest.mul(tmpRot);
+            applyGripTransform(dest);
+            return true;
         }
         dest.identity().translate(hand.getPosition().x(), hand.getPosition().y(), hand.getPosition().z());
         tmpRot.set(hand.getRotation()).invert().transpose();
         dest.mul(tmpRot);
+        lastWorldPos.set(hand.getPosition());
+        lastWorldRot.set(tmpRot);
+        haveLastWorld = true;
         float worldScale = pose.getWorldScale();
         if (worldScale > 0.0F) {
             dest.scale(worldScale, worldScale, worldScale);
         }
-        applyGripTransform(dest, summonSlide());
+        applyGripTransform(dest);
         return true;
     }
 
-    private float summonSlide() {
-        float p = Math.max(0.0F, Math.min(1.0F, presence));
-        float ease = 1.0F - (1.0F - p) * (1.0F - p) * (1.0F - p);
-        return 1.0F - ease;
+    /** Applies the current animation pose to the real phone transform. */
+    private void applyGripTransform(Matrix4f dest) {
+        SummonTransform.apply(dest, pose,
+                PhoneVrConfig.gripOffsetX, PhoneVrConfig.gripOffsetY, PhoneVrConfig.gripOffsetZ,
+                PhoneVrConfig.gripRotX, PhoneVrConfig.gripRotY, PhoneVrConfig.gripRotZ,
+                PhoneVrConfig.scale, PhoneVrConfig.hand == PhoneVrConfig.HandSide.LEFT);
     }
 
-    private void applyGripTransform(Matrix4f dest, float slide) {
-        float ease = 1.0F - slide;
-        float ox = PhoneVrConfig.mirroredOffsetX();
-        float oy = PhoneVrConfig.gripOffsetY - 0.075F * slide;
-        float oz = PhoneVrConfig.gripOffsetZ + 0.020F * slide;
-        float rx = PhoneVrConfig.gripRotX - 40.0F * slide;
-        float ry = PhoneVrConfig.mirroredRotationY();
-        float rz = PhoneVrConfig.mirroredRotationZ() + 12.0F * slide;
-        float scale = PhoneVrConfig.scale * (0.55F + 0.45F * ease);
-        dest.translate(ox, oy, oz);
-        dest.rotateY((float) Math.toRadians(ry));
-        dest.rotateX((float) Math.toRadians(rx));
-        dest.rotateZ((float) Math.toRadians(rz));
-        dest.scale(scale);
+    /** True when the holding controller (or tracked hand) currently reports a valid pose. */
+    private boolean hasHoldingPose() {
+        try {
+            VRLocalPlayer localPlayer = VisorAPI.client().getVRLocalPlayer();
+            if (localPlayer == null) {
+                return false;
+            }
+            VRPlayerPoseClient poseData = localPlayer.getPoseData(PlayerPoseType.RENDER);
+            if (poseData == null) {
+                return false;
+            }
+            HandType holdType = holdingHandType();
+            VRPose hand = poseData.getBody() != null
+                    ? poseData.getBody().getHand(holdType).getPose()
+                    : poseData.getGripHand(holdType);
+            if (hand == null) {
+                hand = poseData.getGripHand(holdType);
+            }
+            return hand != null && hand.getPosition() != null;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
-    private float screenPower() {
-        if (presence <= 0.001F) {
+        private float screenPower() {
+        if (anim.state() == SummonAnimator.State.STOWED || presence <= 0.001F) {
             return 0.0F;
         }
-        if (summoned) {
-            if (!awake) {
-                return 0.0F;
-            }
-            return clamp01((presence - 0.30F) / 0.35F);
+        if (anim.isHeld()) {
+            return awake ? 1.0F : 0.0F;
         }
-        // Stowing: dim and switch off while the phone travels out of view.
-        return clamp01((presence - 0.10F) / 0.55F);
+        // Summoning / putting away: the wake and shutdown timing from the animation pose.
+        return clamp01(pose.screen);
     }
 
     // ------------------------------------------------------------ bindings
@@ -732,7 +818,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         boolean pressed = trigger != null && trigger.isPressed();
         boolean edge = pressed && !prevHoldingTrigger;
         prevHoldingTrigger = pressed;
-        if (!edge || !summoned || !awake || presence <= 0.3F
+        if (!edge || !anim.isHeld() || !awake || presence <= 0.3F
                 || McVersionClientUtils.screen() != null) {
             return;
         }
@@ -765,7 +851,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
 
     /** Opens the phone if it is closed, otherwise puts it away. */
     private void togglePhone() {
-        if (!summoned) {
+        if (!anim.isVisible()) {
             summon();
         } else {
             putAway();

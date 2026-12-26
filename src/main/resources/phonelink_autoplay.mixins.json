@@ -34,6 +34,8 @@
     "ScoreGateSweeperMixin",
     "SongPlayerSpeedMixin",
     "StyleBuyAllMixin",
+    "StyleSummonMixin",
+    "SummonPhoneMixin",
     "VideoFpsSettingsMixin",
     "VrCameraPassMixin",
     "VrCameraUiMixin"

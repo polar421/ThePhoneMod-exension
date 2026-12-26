@@ -22,6 +22,7 @@ public final class PhoneVrAddon implements VisorAddon {
         runtime = new PhoneVrRuntime();
         VisorAPI.eventBus().registerListener(this, runtime);
         PhoneVrConfig.load();
+        dev.phonelink.autoplay.summon.SummonConfig.load();
         LOG.info("The Phone Mod VR addon loaded (handheld smartphone available in VR)");
     }
 
