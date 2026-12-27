@@ -394,7 +394,7 @@ public final class Config {
 
     static void read(Properties p) {
         relay = p.getProperty("relay", relay).trim();
-        if (relay.equals(Relays.BEFORE)) {
+        if (relay.equals(Relays.BEFORE) || relay.equals(Relays.BY_IP)) {
             relay = Relays.DEFAULT;
         }
 

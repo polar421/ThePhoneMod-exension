@@ -29,7 +29,8 @@ final class Moving {
     static final byte BRING = -21;
     static final byte WELCOME = -82;
     static final String OLD = "old-phones.txt";
-    private static final byte[] OLD_ISSUER = Proto.Secure.unhex(Proto.COSMETICS_KEY);
+    private static final String LOST_KEY = "302a300506032b65700321003a0d67e8fa79c7f9d6595eb5ebc457f0584de7a5903ecfc5a7e72fb758398da0";
+    private static final List<byte[]> OLD_ISSUERS = List.of(Proto.Secure.unhex(Proto.COSMETICS_KEY), Proto.Secure.unhex(LOST_KEY));
     private static final int MOST_CONTACTS = 1000;
     private static final int MOST_GROUPS = 100;
     private static final int MOST_MEMBERS = 16;
@@ -595,7 +596,7 @@ final class Moving {
     }
 
     private int items(RelayCore.Session s, byte[] grant, byte[] sig) {
-        if (grant.length == 0 || grant.length > 4096 || !Proto.Secure.verifyCosmetics(OLD_ISSUER, grant, sig) || !(this.relay instanceof RelayServer server)) {
+        if (grant.length == 0 || grant.length > 4096 || OLD_ISSUERS.stream().noneMatch(k -> Proto.Secure.verifyCosmetics(k, grant, sig)) || !(this.relay instanceof RelayServer server)) {
             return 0;
         }
 
