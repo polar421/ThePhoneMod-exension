@@ -4,7 +4,7 @@
 	"version": "2.4.0",
 	"name": "The Phone Mod Browser",
 	"description": "The built-in Chromium bridge for the phone's browser and video player.",
-	"license": "MIT",
+	"license": "All Rights Reserved",
 	"environment": "client",
 	"depends": {
 		"me_friwi_jcef-api": "*"

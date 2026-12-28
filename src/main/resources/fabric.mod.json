@@ -5,7 +5,7 @@
   "name": "The Phone Mod",
   "description": "One phone for everything: calls, texts, FaceTime, YouTube, a sharp fast camera, charms and cases, folders, a useful lock screen and goals for everything. Works across servers.",
   "authors": ["kagaries", "nickklips", "reking", "javadawg"],
-  "license": "MIT",
+  "license": "All Rights Reserved",
   "icon": "assets/thephonemod/icon.png",
   "environment": "client",
   "entrypoints": {
