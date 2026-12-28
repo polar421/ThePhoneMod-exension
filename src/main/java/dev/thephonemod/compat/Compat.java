@@ -1,5 +1,6 @@
 package dev.thephonemod.compat;
 
+import com.mojang.authlib.exceptions.AuthenticationException;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.thephonemod.ThePhoneMod;
@@ -138,6 +139,11 @@ public final class Compat {
 
     public static UUID myId() {
         return Minecraft.getInstance().getUser().getProfileId();
+    }
+
+    public static void joinServer(String serverId) throws AuthenticationException {
+        Minecraft mc = Minecraft.getInstance();
+        mc.services().sessionService().joinServer(myId(), mc.getUser().getAccessToken(), serverId);
     }
 
     public static float partialTick() {

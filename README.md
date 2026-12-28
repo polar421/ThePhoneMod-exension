@@ -14,13 +14,20 @@ Needs JDK 25. `gradlew :26.3:build`, or `gradlew release` for all versions and t
 ## Downloads
 | Your Minecraft | File |
 |---|---|
-| 26.3 | `the-phone-mod-1.2.5+26.3.jar` |
-| 26.2 | `the-phone-mod-1.2.5+26.2.jar` |
-| 1.21.11 | `the-phone-mod-1.2.5+1.21.11.jar` |
-| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.2.5+1.21.1-neoforge.jar` |
+| 26.3 | `the-phone-mod-1.2.6+26.3.jar` |
+| 26.2 | `the-phone-mod-1.2.6+26.2.jar` |
+| 1.21.11 | `the-phone-mod-1.2.6+1.21.11.jar` |
+| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.2.6+1.21.1-neoforge.jar` |
 
 Players on different versions can text, call and FaceTime each other, as long as they use the same relay.
 Joining a friend's server from Share still needs the same Minecraft version, like always in Minecraft.
+
+## Changes in 1.2.6
+- The phone connects by itself when the game starts. Before, it asked for your account too early and then waited 2 minutes
+- Works together with No Chat Reports
+- Save & reconnect no longer forgets the key of your own relay
+- Clearer messages when signing in doesn't work
+- New Discord link, icon and license
 
 ## Changes in 1.2.5
 - GIFs: searching for the same word again works after you close the GIF screen
@@ -98,7 +105,7 @@ Minecraft versions. To take the place of a PhoneLink relay:
 PhoneLink players can keep using it alongside The Phone Mod players.
 
 ## Releasing an update
-1. Raise `mod_version` in `gradle.properties`, for example to `1.2.6`. The Minecraft version is added by itself.
+1. Raise `mod_version` in `gradle.properties`, for example to `1.2.7`. The Minecraft version is added by itself.
 2. Build and sign every version with the private release key, which isn't in this repository:
    `gradlew release "-Pkey=C:/path/to/the-phone-mod-release.key"`
 3. Copy the `.jar` files from `release/updates`, each with its `.sig`, to `plugins/ThePhoneModRelay/updates` on the server.

@@ -1038,7 +1038,6 @@ abstract class RelayCore {
             }
 
             for (UUID m : g.members) {
-                // Players who were here already may have left the group since
                 if (!here.contains(m) && mine.members.size() < 16) {
                     mine.members.add(m);
                 }

@@ -15,17 +15,10 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.security.GeneralSecurityException;
-import java.security.Signature;
 import java.util.ArrayDeque;
-import java.util.Optional;
-import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
-import net.minecraft.world.entity.player.ProfileKeyPair;
-import net.minecraft.world.entity.player.ProfilePublicKey.Data;
 
 public final class RelayClient {
     private final Consumer<Proto.Frame> handler;
@@ -59,6 +52,8 @@ public final class RelayClient {
     private final ArrayDeque<byte[]> held = new ArrayDeque<>();
     public volatile String pendingKeyName = "";
     public volatile String pendingFingerprint = "";
+    public volatile String changedKeyName = "";
+    private boolean started;
     private volatile boolean reconnectNow;
     private volatile boolean turnedAway;
     private volatile boolean slowRetry;
@@ -105,6 +100,11 @@ public final class RelayClient {
     }
 
     public void start() {
+        if (this.started) {
+            return;
+        }
+
+        this.started = true;
         Thread t = new Thread(this::loop, "The Phone Mod relay");
         t.setDaemon(true);
         t.start();
@@ -369,33 +369,6 @@ public final class RelayClient {
         }
     }
 
-    private static byte[] keyAuth(String serverId, UUID me) throws Refused {
-        Optional<ProfileKeyPair> pair;
-        try {
-            pair = Minecraft.getInstance().getProfileKeyPairManager().prepareKeyPair().get(20L, TimeUnit.SECONDS);
-        } catch (Exception e) {
-            pair = Optional.empty();
-        }
-
-        if (pair.isEmpty()) {
-            throw new Refused(
-                "Minecraft couldn't get your account's signing key from Mojang. Make sure you're playing on a signed-in Minecraft account, then try again"
-            );
-        }
-
-        ProfileKeyPair kp = pair.get();
-        Data data = kp.publicKey().data();
-
-        try {
-            Signature sig = Signature.getInstance("SHA256withRSA");
-            sig.initSign(kp.privateKey());
-            sig.update(Proto.loginKeyPayload(serverId, me));
-            return Proto.w().b(data.key().getEncoded()).l(data.expiresAt().toEpochMilli()).b(data.keySignature()).b(sig.sign()).done();
-        } catch (GeneralSecurityException e) {
-            throw new Refused("Couldn't sign in with your Minecraft account: " + e.getMessage());
-        }
-    }
-
     static boolean localAddress(InetAddress a) {
         return a != null && (a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress());
     }
@@ -457,6 +430,7 @@ public final class RelayClient {
                     } else {
                         if (!trusted.equals(fp)) {
                             ThePhoneMod.LOG.warn("The Phone Mod: relay {} presented key {} but we trust {}; refusing to connect", new Object[]{key, fp, trusted});
+                            this.changedKeyName = key;
                             throw new IdentityChanged();
                         }
                     }
@@ -483,7 +457,7 @@ public final class RelayClient {
             User user = Minecraft.getInstance().getUser();
             byte[] keyAuth = new byte[0];
             if (hs.onlineMode()) {
-                keyAuth = keyAuth(ch.authServerId(), Compat.myId());
+                keyAuth = SignIn.prove(ch.authServerId());
             }
 
             this.send(

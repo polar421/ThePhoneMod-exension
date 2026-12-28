@@ -53,9 +53,14 @@ abstract class SettingsScreens extends ShareScreens {
         String r = this.relayField.get().trim();
         if (!r.isEmpty()) {
             Config.relay = r;
-            Config.relayKeys.keySet().removeIf(k -> k.equals(relayKey(r)));
+            RelayClient relay = ThePhoneMod.relay;
+            if (relay.changedKeyName.equals(relayKey(r))) {
+                Config.relayKeys.remove(relay.changedKeyName);
+                relay.changedKeyName = "";
+            }
+
             Config.save();
-            ThePhoneMod.relay.reconnect();
+            relay.reconnect();
             this.focused = null;
             this.toast("Connecting to " + r);
         }

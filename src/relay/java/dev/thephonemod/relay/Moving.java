@@ -539,7 +539,6 @@ final class Moving {
         return g;
     }
 
-    // Contacts who were waited for and are known by now
     void settleAll() {
         for (Map.Entry<UUID, Map<UUID, String>> e : this.waiting.entrySet()) {
             UUID me = e.getKey();

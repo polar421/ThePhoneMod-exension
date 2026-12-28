@@ -98,7 +98,6 @@ public final class ThePhoneMod {
         Compat.registerHud();
         Compat.registerMenuHooks();
         relay = new RelayClient(ThePhoneMod::onFrame);
-        relay.start();
         Runtime.getRuntime().addShutdownHook(new Thread(data::save, "The Phone Mod save"));
     }
 
@@ -120,6 +119,7 @@ public final class ThePhoneMod {
     }
 
     public static void tick() {
+        relay.start();
         Backup.tick();
         Google.tick();
         WebView.tick();

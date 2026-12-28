@@ -22,7 +22,6 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-// Adds everything from another relay's folder (old-relay) to this one. What this relay already has wins.
 final class OldRelay {
     static final String FOLDER = "old-relay";
     private static final int SOCIAL = 1347179313;
@@ -157,7 +156,6 @@ final class OldRelay {
         return n;
     }
 
-    // Follows, profile cards and comments under Mine videos
     private static void social(Path from, Path to) throws IOException {
         if (!Files.exists(from)) {
             return;
