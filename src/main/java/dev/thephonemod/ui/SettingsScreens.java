@@ -1253,8 +1253,8 @@ abstract class SettingsScreens extends ShareScreens {
         this.openPopup(
             "The Phone Mod Discord",
             List.of(
-                new PhoneUiBase.PopItem("Open in your browser", -1, () -> Compat.openUrl("https://discord.gg/4RVE5VGxd9")),
-                new PhoneUiBase.PopItem("Open in Safari", -1, () -> this.openInPhoneBrowser("https://discord.gg/4RVE5VGxd9"))
+                new PhoneUiBase.PopItem("Open in your browser", -1, () -> Compat.openUrl("https://discord.gg/VguYKkSQ9M")),
+                new PhoneUiBase.PopItem("Open in Safari", -1, () -> this.openInPhoneBrowser("https://discord.gg/VguYKkSQ9M"))
             )
         );
     }
