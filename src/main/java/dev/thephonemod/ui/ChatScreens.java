@@ -647,6 +647,7 @@ abstract class ChatScreens extends CallScreens {
                         Gifs.results = List.of();
                         Gifs.status = Gifs.offered() ? "" : "GIFs aren't set up on this relay";
                         this.gifField.set("");
+                        this.gifSearched = "";
                         this.go(PhoneUiBase.App.GIFS);
                         this.focused = this.gifField;
                     });

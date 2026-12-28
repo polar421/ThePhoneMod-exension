@@ -9,18 +9,24 @@ Needs JDK 25. `gradlew :26.3:build`, or `gradlew release` for all versions and t
 - `src/main`: shared code, `src/mc*`: code per Minecraft version
 - `src/relay`, `src/paper`: relay and its Paper plugin, on top of `libs/relay/relay-base.jar`
 - Google sign-in needs `src/main/resources/thephonemod-google.properties` with `desktop.id`, `desktop.secret`, `device.id`
-  and `device.secret`. It isn't in this repository.
+  and `device.secret`. `twitch.id` and `spotify.id` are optional. It isn't in this repository.
 
 ## Downloads
 | Your Minecraft | File |
 |---|---|
-| 26.3 | `the-phone-mod-1.2.4+26.3.jar` |
-| 26.2 | `the-phone-mod-1.2.4+26.2.jar` |
-| 1.21.11 | `the-phone-mod-1.2.4+1.21.11.jar` |
-| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.2.4+1.21.1-neoforge.jar` |
+| 26.3 | `the-phone-mod-1.2.5+26.3.jar` |
+| 26.2 | `the-phone-mod-1.2.5+26.2.jar` |
+| 1.21.11 | `the-phone-mod-1.2.5+1.21.11.jar` |
+| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.2.5+1.21.1-neoforge.jar` |
 
 Players on different versions can text, call and FaceTime each other, as long as they use the same relay.
 Joining a friend's server from Share still needs the same Minecraft version, like always in Minecraft.
+
+## Changes in 1.2.5
+- GIFs: searching for the same word again works after you close the GIF screen
+- The Google and Twitch sign-in code fits on the phone
+- Twitch and Spotify sign-in no longer depend on the relay's settings, if their ids are in the build
+- Relay 1.1.3 can take over another relay's data, see below
 
 ## Changes in 1.2.4
 - The relay was reinstalled and has a new key. Older versions won't connect until they have this one.
@@ -69,10 +75,14 @@ In the same profile your PhoneLink data is there from the first start. It is cop
 Sign-ins (Google, Spotify and so on) are not brought over from another profile or launcher.
 
 ## Relay on a Paper server
-This is how it runs on Budget Creeper. `ThePhoneModRelay-Paper-1.1.2.jar` goes in the server's `plugins` folder. It needs a
+This is how it runs on Budget Creeper. `ThePhoneModRelay-Paper-1.1.3.jar` goes in the server's `plugins` folder. It needs a
 free port of its own, set in `plugins/ThePhoneModRelay/config.yml`; phones use `the server's address:that port`.
 - The first start takes over what `plugins/PixelPhoneRelay` holds: names, contacts, blocks, groups, coins, notes, places
   and posts. That folder is only read. Take PixelPhone's relay plugin out, or rename it to `.jar.disabled`.
+- To add another relay's data, put its files in `plugins/ThePhoneModRelay/old-relay` (without its key) and start the plugin.
+  Players, contacts, groups, messages, blog, Mine, coins and special items are added; what this relay already has stays.
+- GIFs, YouTube without an account and the photo check need keys in `phonelink-services.properties`. After changing it, run
+  `phonerelay services reload`.
 - `phonerelay status` in the console shows whether it's running, `phonerelay players` who is registered.
 - Keep `plugins/ThePhoneModRelay/phonelink-relay.key` private and keep a copy of it. The key is how phones know it's really
   your relay, and it's built into the mod: if it's lost, everyone needs a new version of the mod.
@@ -88,7 +98,7 @@ Minecraft versions. To take the place of a PhoneLink relay:
 PhoneLink players can keep using it alongside The Phone Mod players.
 
 ## Releasing an update
-1. Raise `mod_version` in `gradle.properties`, for example to `1.2.5`. The Minecraft version is added by itself.
+1. Raise `mod_version` in `gradle.properties`, for example to `1.2.6`. The Minecraft version is added by itself.
 2. Build and sign every version with the private release key, which isn't in this repository:
    `gradlew release "-Pkey=C:/path/to/the-phone-mod-release.key"`
 3. Copy the `.jar` files from `release/updates`, each with its `.sig`, to `plugins/ThePhoneModRelay/updates` on the server.

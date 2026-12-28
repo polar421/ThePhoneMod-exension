@@ -450,6 +450,10 @@ abstract class PhoneUiBase {
         g.textScaled(s, cx - this.font().width(s) * scale / 2.0F, y, scale, clr);
     }
 
+    void centeredFit(Gfx g, String s, int cx, int y, int maxW, float scale, int color) {
+        this.centeredScaled(g, s, cx, y, Math.min(scale, (float)maxW / Math.max(1, this.font().width(s))), color);
+    }
+
     String ellipsize(String s, int maxW) {
         if (this.font().width(s) <= maxW) {
             return s;

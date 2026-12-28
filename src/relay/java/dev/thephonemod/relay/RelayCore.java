@@ -318,6 +318,7 @@ abstract class RelayCore {
         this.loadIdentity();
         this.load();
         this.moving.load();
+        OldRelay.bring(this, this.dataFile.toAbsolutePath().getParent());
         this.restoreSessions();
         ScheduledExecutorService saver = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "relay-saver");
@@ -996,6 +997,124 @@ abstract class RelayCore {
                 log("Could not read " + this.dataFile + ": " + e);
             }
         }
+    }
+
+    synchronized String take(RelayCore from) {
+        from.load();
+        Set<UUID> here = new HashSet<>(this.idToName.keySet());
+        int players = 0;
+        int contacts = 0;
+        int newGroups = 0;
+        int posts = 0;
+        int coins = 0;
+        int messages = 0;
+
+        for (Entry<UUID, String> e : from.idToName.entrySet()) {
+            if (this.idToName.putIfAbsent(e.getKey(), e.getValue()) == null) {
+                this.nameToId.putIfAbsent(e.getValue().toLowerCase(), e.getKey());
+                players++;
+            }
+        }
+
+        for (Entry<UUID, Set<UUID>> e : from.blocked.entrySet()) {
+            this.blocked.computeIfAbsent(e.getKey(), k -> new HashSet<>()).addAll(e.getValue());
+        }
+
+        for (Entry<UUID, Set<UUID>> e : from.added.entrySet()) {
+            Set<UUID> mine = this.added.computeIfAbsent(e.getKey(), k -> new HashSet<>());
+
+            for (UUID o : e.getValue()) {
+                if (!this.blocks(e.getKey(), o) && !this.blocks(o, e.getKey()) && mine.add(o)) {
+                    contacts++;
+                }
+            }
+        }
+
+        for (Group g : from.groups.values()) {
+            Group mine = this.groups.putIfAbsent(g.id, g);
+            if (mine == null) {
+                newGroups++;
+                continue;
+            }
+
+            for (UUID m : g.members) {
+                // Players who were here already may have left the group since
+                if (!here.contains(m) && mine.members.size() < 16) {
+                    mine.members.add(m);
+                }
+            }
+        }
+
+        for (UUID id : from.contactsOnly) {
+            if (!here.contains(id)) {
+                this.contactsOnly.add(id);
+            }
+        }
+
+        from.avatars.forEach(this.avatars::putIfAbsent);
+        Set<Long> have = new HashSet<>();
+
+        for (BlogPost p : this.blog) {
+            have.add(p.id());
+        }
+
+        for (BlogPost p : from.blog) {
+            if (have.add(p.id())) {
+                this.blog.add(p);
+                posts++;
+            }
+        }
+
+        this.blog.sort(Comparator.comparingLong(BlogPost::id));
+
+        for (Entry<Long, List<BlogComment>> e : from.comments.entrySet()) {
+            List<BlogComment> list = this.comments.computeIfAbsent(e.getKey(), k -> new ArrayList<>());
+
+            for (BlogComment c : e.getValue()) {
+                if (list.stream().noneMatch(x -> x.id() == c.id())) {
+                    list.add(c);
+                }
+            }
+
+            list.sort(Comparator.comparingLong(BlogComment::id));
+        }
+
+        for (Entry<UUID, Profile> e : from.profiles.entrySet()) {
+            Profile p = e.getValue();
+            Profile mine = this.profiles.get(e.getKey());
+            if (mine == null) {
+                this.profiles.put(e.getKey(), p);
+                coins++;
+            } else if (p.earned() > mine.earned()) {
+                this.profiles.put(e.getKey(), new Profile(mine.time(), mine.coins(), p.earned(), mine.savedAt(), mine.data()));
+            }
+        }
+
+        for (Entry<UUID, Deque<Queued>> e : from.pending.entrySet()) {
+            List<Queued> all = new ArrayList<>(e.getValue());
+            messages += all.size();
+            all.addAll(this.pending.getOrDefault(e.getKey(), new ArrayDeque<>()));
+            all.sort(Comparator.comparingLong(Queued::time));
+            this.pending.put(e.getKey(), new ArrayDeque<>(all));
+        }
+
+        for (Entry<UUID, Deque<Hist>> e : from.history.entrySet()) {
+            List<Hist> all = new ArrayList<>(e.getValue());
+            all.addAll(this.history.getOrDefault(e.getKey(), new ArrayDeque<>()));
+            all.sort(Comparator.comparingLong(Hist::time));
+            this.history.put(e.getKey(), new ArrayDeque<>(all));
+        }
+
+        this.moving.settleAll();
+        this.dirty = true;
+        this.saveIfDirty();
+        return "Took over from the old relay: " + players + " players, " + contacts + " contacts, " + newGroups + " groups, " + posts + " blog posts, " + coins
+            + " backups and " + messages + " waiting messages";
+    }
+
+    private boolean blocks(UUID who, UUID whom) {
+        Set<UUID> b = this.blocked.get(who);
+        return b != null && b.contains(whom);
     }
 
     void saveIfDirty() {

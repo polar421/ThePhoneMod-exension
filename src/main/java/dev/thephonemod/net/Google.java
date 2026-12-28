@@ -25,8 +25,8 @@ public final class Google {
     public static boolean keyOffered;
     public static boolean klipyOffered;
     public static String browserClientId = client("desktop.id");
-    public static String twitchClientId = "";
-    public static String spotifyClientId = "";
+    public static String twitchClientId = client("twitch.id");
+    public static String spotifyClientId = client("spotify.id");
     public static boolean servicesKnown;
     public static State state = Accounts.get("google.refresh").isEmpty() ? State.SIGNED_OUT : State.SIGNED_IN;
     public static String userCode = "";
@@ -102,12 +102,16 @@ public final class Google {
         return signedIn() || keyOffered && ThePhoneMod.relay.online();
     }
 
+    private static String or(String a, String b) {
+        return a.isEmpty() ? b : a;
+    }
+
     public static void onServices(Proto.Reader r) throws IOException {
         r.z();
         keyOffered = r.z();
-        twitchClientId = r.s();
+        twitchClientId = or(r.s(), client("twitch.id"));
         klipyOffered = r.more() && r.z();
-        spotifyClientId = r.more() ? r.s() : "";
+        spotifyClientId = or(r.more() ? r.s() : "", client("spotify.id"));
         soundsOffered = r.more() && r.z();
         socialOffered = r.more() && r.z();
         RhythmBoard.offered = r.more() && r.z();

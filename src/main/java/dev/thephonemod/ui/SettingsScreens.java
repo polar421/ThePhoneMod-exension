@@ -458,9 +458,9 @@ abstract class SettingsScreens extends ShareScreens {
                 if (code.isEmpty()) {
                     this.centeredScaled(g, "Asking " + service + "...", x + w / 2, y + 18, 0.7F, 0xFF9A9AA4);
                 } else {
-                    this.centeredScaled(g, "On your phone or computer, go to", x + w / 2, y + 4, 0.6F, 0xFF9A9AA4);
-                    this.centeredScaled(g, this.ellipsize(url.replaceFirst("^https?://(www\\.)?", ""), (int)((w - 8) / 0.65F)), x + w / 2, y + 11, 0.65F, -1);
-                    this.centeredScaled(g, "§l" + code, x + w / 2, y + 20, 1.2F, clr);
+                    this.centeredFit(g, "On your phone or computer, go to", x + w / 2, y + 4, w - 8, 0.6F, 0xFF9A9AA4);
+                    this.centeredFit(g, url.replaceFirst("^https?://(www\\.)?", "").replaceFirst("\\?.*", ""), x + w / 2, y + 11, w - 8, 0.65F, -1);
+                    this.centeredFit(g, "§l" + code, x + w / 2, y + 20, w - 8, 1.2F, clr);
                     this.button(g, x + 4, y + h - 15, w / 2 - 6, 12, "Open link", clr, -1, () -> Compat.openUrl(url));
                 }
 

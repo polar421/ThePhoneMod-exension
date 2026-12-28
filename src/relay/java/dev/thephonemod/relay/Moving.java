@@ -539,6 +539,26 @@ final class Moving {
         return g;
     }
 
+    // Contacts who were waited for and are known by now
+    void settleAll() {
+        for (Map.Entry<UUID, Map<UUID, String>> e : this.waiting.entrySet()) {
+            UUID me = e.getKey();
+            Set<UUID> mine = this.relay.added.computeIfAbsent(me, k -> new HashSet<>());
+
+            for (UUID o : List.copyOf(e.getValue().keySet())) {
+                if (this.relay.idToName.containsKey(o)) {
+                    e.getValue().remove(o);
+                    if (mine.size() < MOST_CONTACTS && !this.blocks(me, o) && !this.blocks(o, me)) {
+                        mine.add(o);
+                    }
+                }
+            }
+        }
+
+        this.waiting.values().removeIf(Map::isEmpty);
+        this.save();
+    }
+
     private void settle(UUID who) {
         List<UUID> by = new ArrayList<>();
 
