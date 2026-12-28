@@ -43,7 +43,7 @@ abstract class SettingsScreens extends ShareScreens {
     UUID ringtonesFor;
     private boolean manualDownloads;
     static final String LARZA_URL = "https://www.youtube.com/@LarzaMc";
-    static final String DISCORD_URL = "https://discord.gg/4RVE5VGxd9";
+    static final String DISCORD_URL = "https://discord.gg/VguYKkSQ9M";
     boolean sliderDrag;
     private double dragMouseX;
     private float dragStart;
