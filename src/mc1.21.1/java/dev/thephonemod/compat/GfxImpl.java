@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
+import dev.thephonemod.media.RenderQuirks;
 import dev.thephonemod.ui.Gfx;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
@@ -18,6 +19,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 
 final class GfxImpl implements Gfx {
@@ -83,7 +85,12 @@ final class GfxImpl implements Gfx {
     }
 
     private void letters(Font f, String s, int x, int y, int argb) {
-        f.drawInBatch(s, x, y, argb, false, this.g.pose().last().pose(), this.g.bufferSource(), Font.DisplayMode.NORMAL, 0, FULL, f.isBidirectional());
+        Matrix4f m = this.g.pose().last().pose();
+        if (Codes.in(s)) {
+            f.drawInBatch(Codes.read(s), x, y, argb, false, m, this.g.bufferSource(), Font.DisplayMode.NORMAL, 0, FULL);
+        } else {
+            f.drawInBatch(s, x, y, argb, false, m, this.g.bufferSource(), Font.DisplayMode.NORMAL, 0, FULL, f.isBidirectional());
+        }
     }
 
     @Override
@@ -99,12 +106,27 @@ final class GfxImpl implements Gfx {
     }
 
     @Override
+    public void camera(Object texId, int x, int y, int w, int h, int u, int v, int rw, int rh, int texW, int texH) {
+        boolean up = RenderQuirks.bottomRowFirst();
+        this.quad(texId, x, y, w, h, u, up ? texH - v : v, rw, up ? -rh : rh, texW, texH, -1, false);
+    }
+
+    @Override
     public void stamp(Object texId, float x, float y, float w, float h, int u, int v, int rw, int rh, int texW, int texH, int argb) {
+        this.quad(texId, x, y, w, h, u, v, rw, rh, texW, texH, argb, true);
+    }
+
+    private void quad(Object texId, float x, float y, float w, float h, int u, int v, int rw, int rh, int texW, int texH, int argb, boolean blend) {
         this.g.flush();
         RenderSystem.setShaderTexture(0, (ResourceLocation)texId);
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        if (blend) {
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+        } else {
+            RenderSystem.disableBlend();
+        }
+
         float u1 = (float)u / texW;
         float v1 = (float)v / texH;
         float u2 = (float)(u + rw) / texW;
@@ -141,7 +163,14 @@ final class GfxImpl implements Gfx {
     @Override
     public void scissor(int x1, int y1, int x2, int y2) {
         this.g.flush();
-        this.g.enableScissor(x1, y1, x2, y2);
+        Matrix4f m = this.g.pose().last().pose();
+        if (Math.abs(m.m01()) > Math.abs(m.m00())) {
+            Vector3f a = m.transformPosition(new Vector3f(x1, y1, 0.0F));
+            Vector3f b = m.transformPosition(new Vector3f(x2, y2, 0.0F));
+            this.g.enableScissor(Math.round(Math.min(a.x, b.x)), Math.round(Math.min(a.y, b.y)), Math.round(Math.max(a.x, b.x)), Math.round(Math.max(a.y, b.y)));
+        } else {
+            this.g.enableScissor(x1, y1, x2, y2);
+        }
     }
 
     @Override

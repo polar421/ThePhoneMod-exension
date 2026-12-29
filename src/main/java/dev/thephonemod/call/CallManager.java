@@ -10,6 +10,7 @@ import dev.thephonemod.media.Capture;
 import dev.thephonemod.media.Images;
 import dev.thephonemod.proto.Proto;
 import dev.thephonemod.ui.Notifications;
+import dev.thephonemod.video.codec.HdVideo;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -226,7 +227,11 @@ public final class CallManager {
     public Config.VideoQuality effectiveQuality() {
         Config.VideoQuality q = Config.videoQuality;
         int people = this.participants.size() + 1;
-        Config.VideoQuality cap = people >= 4 ? Config.VideoQuality.LOW : (people == 3 ? Config.VideoQuality.MEDIUM : Config.VideoQuality.ULTRA);
+        Config.VideoQuality cap = people >= 4 ? Config.VideoQuality.LOW : people == 3 ? Config.VideoQuality.MEDIUM : Config.VideoQuality.UHD;
+        if (people >= 3 && CallVideo.sending()) {
+            cap = people >= 5 ? Config.VideoQuality.MEDIUM : Config.VideoQuality.HIGH;
+        }
+
         return q.ordinal() > cap.ordinal() ? cap : q;
     }
 
@@ -242,6 +247,10 @@ public final class CallManager {
     }
 
     private void reset(long id, UUID group, boolean withVideo) {
+        if (withVideo) {
+            HdVideo.prepare();
+        }
+
         this.callId = id;
         this.groupId = group;
         this.video = withVideo;
@@ -339,6 +348,7 @@ public final class CallManager {
 
             for (UUID gone : this.views.keySet()) {
                 if (!copy.containsKey(gone)) {
+                    CallVideo.left(gone);
                     Images.LiveTexture t = this.views.remove(gone);
                     if (t != null) {
                         t.clear();
@@ -364,6 +374,10 @@ public final class CallManager {
             this.state = State.ACTIVE;
             this.activeSince = System.currentTimeMillis();
             VideoPace.begin();
+            if (this.video) {
+                CallVideo.begin();
+            }
+
             AudioIO.start(this.callId);
             PhoneSounds.play(PhoneSounds.Kind.CONNECTED);
             Rewards.count(this.video ? "facetimes" : "calls");
@@ -428,7 +442,7 @@ public final class CallManager {
 
     public void onRemoteVideo(long id, UUID from, byte[] jpeg) {
         if (id == this.callId && this.video && this.participants.containsKey(from) && !ThePhoneMod.data.blocked.containsKey(from)) {
-            if (decodeBacklog.get() <= 2) {
+            if (!CallVideo.received(from, jpeg) && decodeBacklog.get() <= 2) {
                 decodeBacklog.incrementAndGet();
                 decoder.execute(() -> {
                     try {
@@ -443,6 +457,10 @@ public final class CallManager {
                 });
             }
         }
+    }
+
+    void sawVideo(UUID from) {
+        this.lastFrame.put(from, System.currentTimeMillis());
     }
 
     public void toggleCamera() {
@@ -477,6 +495,7 @@ public final class CallManager {
         this.sharing = false;
         PhoneSounds.play(PhoneSounds.Kind.ENDED);
         AudioIO.stop();
+        CallVideo.end();
         this.state = State.NONE;
         this.participants = Map.of();
         if (!ThePhoneMod.ui().inCameraApp()) {
@@ -517,6 +536,10 @@ public final class CallManager {
     }
 
     public void tick() {
+        if (this.state == State.ACTIVE && this.video) {
+            CallVideo.tick();
+        }
+
         Ringtones.tick(this.state == State.INCOMING, this.ringPeer);
         if (this.state == State.INCOMING || this.state == State.OUTGOING) {
             if (System.currentTimeMillis() - this.ringStarted > 30000L) {

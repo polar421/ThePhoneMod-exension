@@ -72,6 +72,9 @@ public final class Config {
     public static final Map<UUID, String> ringtoneFor = new ConcurrentHashMap<>();
     public static boolean shareServer = true;
     public static boolean showPhoneToOthers = true;
+    public static boolean shareScreen = true;
+    public static boolean removed;
+    public static boolean seeScreens = true;
     public static boolean notifications = true;
     public static boolean onlineAlerts = true;
     public static boolean contactsOnly = false;
@@ -84,8 +87,7 @@ public final class Config {
     public static float phoneOffset = 0.6F;
     public static PhoneDistance phoneDistance = PhoneDistance.NORMAL;
     public static PhoneHeight phoneHeight = PhoneHeight.MIDDLE;
-    public static float selfieDistance = 0.9F;
-    public static boolean selfieFromHand = true;
+    public static float selfieDistance = 1.8F;
     public static boolean selfieRunFront = true;
     public static int selfieFov;
     public static final float SELFIE_MIN = 0.7F;
@@ -139,8 +141,8 @@ public final class Config {
     private static final Map<String, Set<UUID>> shareTrust = new ConcurrentHashMap<>();
     public static NoiseGate.Mode noiseSuppression = NoiseGate.Mode.LOW;
     public static boolean nearbyVoices = true;
-    public static int videoFps = 15;
-    public static VideoQuality videoQuality = VideoQuality.HIGH;
+    public static int videoFps = 60;
+    public static VideoQuality videoQuality = VideoQuality.ULTRA;
     public static float callVolume = 1.0F;
     public static String cardBio = "";
     public static String cardPronouns = "";
@@ -534,6 +536,9 @@ public final class Config {
 
         shareServer = Boolean.parseBoolean(p.getProperty("shareServer", String.valueOf(shareServer)));
         showPhoneToOthers = Boolean.parseBoolean(p.getProperty("showPhoneToOthers", "true"));
+        removed = Boolean.parseBoolean(p.getProperty("removed", "false"));
+        shareScreen = Boolean.parseBoolean(p.getProperty("shareScreen", "true"));
+        seeScreens = Boolean.parseBoolean(p.getProperty("seeScreens", "true"));
         notifications = Boolean.parseBoolean(p.getProperty("notifications", String.valueOf(notifications)));
         onlineAlerts = Boolean.parseBoolean(p.getProperty("onlineAlerts", String.valueOf(onlineAlerts)));
         nearbyVoices = Boolean.parseBoolean(p.getProperty("nearbyVoices", String.valueOf(nearbyVoices)));
@@ -549,9 +554,14 @@ public final class Config {
         }
 
         try {
-            videoFps = Math.max(2, Math.min(30, Integer.parseInt(p.getProperty("videoFps", String.valueOf(videoFps)).trim())));
+            videoFps = Math.max(2, Math.min(60, Integer.parseInt(p.getProperty("videoFps", String.valueOf(videoFps)).trim())));
             noiseSuppression = NoiseGate.Mode.valueOf(p.getProperty("noiseSuppression", noiseSuppression.name()).trim().toUpperCase(Locale.ROOT));
             videoQuality = VideoQuality.valueOf(p.getProperty("videoQuality", videoQuality.name()).trim().toUpperCase(Locale.ROOT));
+            if (!p.containsKey("px.video.hd1")) {
+                videoFps = 60;
+                videoQuality = videoQuality.ordinal() >= VideoQuality.HIGH.ordinal() ? VideoQuality.ULTRA : videoQuality;
+            }
+
             handPhone = HandPhone.valueOf(p.getProperty("handPhone", handPhone.name()).trim().toUpperCase(Locale.ROOT));
             callVolume = clamp(Float.parseFloat(p.getProperty("callVolume", String.valueOf(callVolume)).trim()), 0.0F, 2.0F);
             cardBio = p.getProperty("cardBio", "");
@@ -577,14 +587,11 @@ public final class Config {
         } catch (IllegalArgumentException ignored) {
         }
 
-        boolean fromPhone = Boolean.parseBoolean(p.getProperty("selfieFromPhone", "true"));
-
         try {
-            selfieDistance = clamp(Float.parseFloat(p.getProperty("selfieDistance", fromPhone ? "0.9" : "1.2").trim()), 0.7F, 2.0F);
+            selfieDistance = clamp(Float.parseFloat(p.getProperty("selfieAway", "1.8").trim()), 0.6F, 3.0F);
         } catch (NumberFormatException ignored) {
         }
 
-        selfieFromHand = Boolean.parseBoolean(p.getProperty("selfieFromHand", String.valueOf(selfieFromHand)));
         selfieRunFront = Boolean.parseBoolean(p.getProperty("selfieRunFront", String.valueOf(selfieRunFront)));
 
         try {
@@ -772,6 +779,8 @@ public final class Config {
             }
         }
 
+        extra.put("video.hd1", "1");
+
         games.clear();
 
         for (String k : p.stringPropertyNames()) {
@@ -838,6 +847,9 @@ public final class Config {
         p.setProperty("ringtone", String.valueOf(ringtone));
         p.setProperty("shareServer", String.valueOf(shareServer));
         p.setProperty("showPhoneToOthers", String.valueOf(showPhoneToOthers));
+        p.setProperty("removed", String.valueOf(removed));
+        p.setProperty("shareScreen", String.valueOf(shareScreen));
+        p.setProperty("seeScreens", String.valueOf(seeScreens));
         p.setProperty("notifications", String.valueOf(notifications));
         p.setProperty("onlineAlerts", String.valueOf(onlineAlerts));
         p.setProperty("contactsOnly", String.valueOf(contactsOnly));
@@ -850,8 +862,7 @@ public final class Config {
         p.setProperty("phoneOffset", String.valueOf(phoneOffset));
         p.setProperty("phoneDistance", phoneDistance.name());
         p.setProperty("phoneHeight", phoneHeight.name());
-        p.setProperty("selfieDistance", String.valueOf(selfieDistance));
-        p.setProperty("selfieFromHand", String.valueOf(selfieFromHand));
+        p.setProperty("selfieAway", String.valueOf(selfieDistance));
         p.setProperty("selfieRunFront", String.valueOf(selfieRunFront));
         p.setProperty("selfieFov", String.valueOf(selfieFov));
         p.setProperty("photoPortrait", String.valueOf(photoPortrait));
@@ -1059,18 +1070,25 @@ public final class Config {
     }
 
     public enum VideoQuality {
-        LOW(216, 384, 0.55F),
-        MEDIUM(270, 480, 0.65F),
-        HIGH(360, 640, 0.75F),
-        ULTRA(540, 960, 0.82F);
+        LOW("360p", 216, 384, 360, 640, 0.55F),
+        MEDIUM("540p", 270, 480, 540, 960, 0.65F),
+        HIGH("720p", 360, 640, 720, 1280, 0.75F),
+        ULTRA("1080p", 540, 960, 1080, 1920, 0.82F),
+        UHD("4K", 540, 960, 2160, 3840, 0.82F);
 
+        public final String label;
         public final int width;
         public final int height;
+        public final int hdWidth;
+        public final int hdHeight;
         public final float jpegQuality;
 
-        VideoQuality(int width, int hgt, float jpegQuality) {
+        VideoQuality(String label, int width, int hgt, int hdWidth, int hdHeight, float jpegQuality) {
+            this.label = label;
             this.width = width;
             this.height = hgt;
+            this.hdWidth = hdWidth;
+            this.hdHeight = hdHeight;
             this.jpegQuality = jpegQuality;
         }
 

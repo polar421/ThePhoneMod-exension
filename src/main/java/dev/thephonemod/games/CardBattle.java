@@ -9,10 +9,15 @@ import java.util.Random;
 public final class CardBattle {
     public static final float W = 9.0F;
     public static final float H = 15.0F;
-    public static final float RIVER_TOP = 7.0F;
-    public static final float RIVER_BOTTOM = 8.0F;
+    public static final float GAP_TOP = 6.4F;
+    public static final float GAP_BOTTOM = 8.6F;
     public static final float DT = 0.05F;
-    public static final float[] BRIDGES = new float[]{2.0F, 7.0F};
+    public static final float[] BRIDGES = new float[]{1.5F, 4.5F, 7.5F};
+    public static final float BEACON_X = 4.5F;
+    public static final float BEACON_Y = 7.5F;
+    public static final float BEACON_REACH = 1.5F;
+    public static final float BEACON_BOOST = 1.25F;
+    public static final float BUILDING_LIFE = 30.0F;
     public static final float MATCH = 180.0F;
     public static final float DOUBLE_AT = 120.0F;
     public static final float MAX_MANA = 10.0F;
@@ -31,6 +36,9 @@ public final class CardBattle {
     private final List<Map<String, Integer>> sideLevels;
     public final boolean versus;
     public float time;
+    public float beaconPull;
+    public int beaconOwner = -1;
+    private int stormTicks;
     public int winner = -1;
     public final int botSkill;
     private final Random rnd;
@@ -63,12 +71,12 @@ public final class CardBattle {
         this.levels[1] = versus ? averageLevel(botDeck, botLevels) : botLevel;
         float ty = Cards.scale(this.levels[0]);
         float tb = Cards.scale(this.levels[1]);
-        this.towers.add(new Tower(0, false, 2.0F, 12.5F, ty));
-        this.towers.add(new Tower(0, false, 7.0F, 12.5F, ty));
-        this.towers.add(new Tower(0, true, 4.5F, 14.0F, ty));
-        this.towers.add(new Tower(1, false, 2.0F, 2.5F, tb));
-        this.towers.add(new Tower(1, false, 7.0F, 2.5F, tb));
-        this.towers.add(new Tower(1, true, 4.5F, 1.0F, tb));
+        this.towers.add(new Tower(0, false, 1.7F, 11.7F, ty));
+        this.towers.add(new Tower(0, false, 7.3F, 11.7F, ty));
+        this.towers.add(new Tower(0, true, 4.5F, 13.6F, ty));
+        this.towers.add(new Tower(1, false, 1.7F, 3.3F, tb));
+        this.towers.add(new Tower(1, false, 7.3F, 3.3F, tb));
+        this.towers.add(new Tower(1, true, 4.5F, 1.4F, tb));
         List<String> d0 = new ArrayList<>(deck);
         List<String> d1 = new ArrayList<>(botDeck);
         Collections.shuffle(d0, this.rnd);
@@ -107,6 +115,7 @@ public final class CardBattle {
         h = 31L * h + Float.floatToIntBits(this.time);
         h = 31L * h + Float.floatToIntBits(this.mana[0]);
         h = 31L * h + Float.floatToIntBits(this.mana[1]);
+        h = 31L * h + Float.floatToIntBits(this.beaconPull);
 
         for (Tower t : this.towers) {
             h = 31L * h + t.hp;
@@ -140,7 +149,11 @@ public final class CardBattle {
         return Math.max(0.0F, 180.0F - this.time);
     }
 
-    public int crowns(int side) {
+    public boolean storm() {
+        return this.stormTicks > 0;
+    }
+
+    public int flames(int side) {
         int c = 0;
 
         for (Tower t : this.towers) {
@@ -157,9 +170,9 @@ public final class CardBattle {
             if (c.kind() == Cards.Kind.SPELL) {
                 return true;
             } else if (side == 0) {
-                return y >= 8.2F ? true : y >= 4.5F && y < 7.0F && this.laneTowerDown(1, x < 4.5F ? 0 : 1);
+                return y >= 8.9F ? true : y >= 4.3F && y < 6.2F && this.laneTowerDown(1, x < 4.5F ? 0 : 1);
             } else {
-                return y <= 6.8F ? true : y <= 10.5F && y > 8.0F && this.laneTowerDown(0, x < 4.5F ? 0 : 1);
+                return y <= 6.1F ? true : y <= 10.7F && y > 8.8F && this.laneTowerDown(0, x < 4.5F ? 0 : 1);
             }
         } else {
             return false;
@@ -218,8 +231,11 @@ public final class CardBattle {
         if (this.winner < 0) {
             this.time += 0.05F;
             float regen = 0.017857144F * (this.doubleMana() ? 2 : 1);
-            this.mana[0] = Math.min(10.0F, this.mana[0] + regen);
-            this.mana[1] = Math.min(10.0F, this.mana[1] + regen * (!this.versus && this.botSkill == 0 ? 0.7F : 1.0F));
+            this.mana[0] = Math.min(10.0F, this.mana[0] + regen * (this.beaconOwner == 0 ? BEACON_BOOST : 1.0F));
+            this.mana[1] = Math.min(
+                10.0F, this.mana[1] + regen * (this.beaconOwner == 1 ? BEACON_BOOST : 1.0F) * (!this.versus && this.botSkill == 0 ? 0.7F : 1.0F)
+            );
+            this.beacon();
 
             for (Tower t : this.towers) {
                 t.hitFlash = Math.max(0.0F, t.hitFlash - 0.05F);
@@ -242,7 +258,7 @@ public final class CardBattle {
 
                         if (best != null) {
                             this.hurt(best, t.damage);
-                            this.fx.add(new Fx(t.x, t.y, best.x, best.y, 0, this.time));
+                            this.fx.add(new Fx(t.x, t.y, best.x, best.y, 0, this.time, t.core ? "heart" : "spire"));
                             t.cooldown = 0.8F;
                         }
                     }
@@ -267,6 +283,9 @@ public final class CardBattle {
                         u.stun -= 0.05F;
                     } else {
                         this.act(u);
+                        if (u.building()) {
+                            this.stand(u);
+                        }
                     }
                 }
             }
@@ -290,41 +309,74 @@ public final class CardBattle {
                 }
             }
 
-            if (!botCore) {
+            if (!botCore && !youCore) {
+                this.winner = 2;
+            } else if (!botCore) {
                 this.winner = 0;
             } else if (!youCore) {
                 this.winner = 1;
             } else if (this.time >= 180.0F) {
-                int a = this.crowns(0);
-                int b = this.crowns(1);
+                int a = this.flames(0);
+                int b = this.flames(1);
                 if (a != b) {
                     this.winner = a > b ? 0 : 1;
-                } else {
-                    float wa = this.weakest(0);
-                    float wb = this.weakest(1);
-                    this.winner = Math.abs(wa - wb) < 0.005F ? 2 : (wa > wb ? 0 : 1);
+                } else if (++this.stormTicks % 10 == 0) {
+                    for (Tower t : this.towers) {
+                        if (t.alive()) {
+                            t.hp -= Math.max(1, t.maxHp / 100);
+                        }
+                    }
                 }
             }
         }
     }
 
-    private float weakest(int side) {
-        float w = 1.0F;
+    private void beacon() {
+        int mine = 0;
+        int theirs = 0;
 
-        for (Tower t : this.towers) {
-            if (t.side == side && t.alive()) {
-                w = Math.min(w, (float)t.hp / t.maxHp);
+        for (Unit u : this.units) {
+            if (!u.flying() && u.deploy <= 0.0F && d2(u.x, u.y, BEACON_X, BEACON_Y) < BEACON_REACH * BEACON_REACH) {
+                if (u.side == 0) {
+                    mine++;
+                } else {
+                    theirs++;
+                }
             }
         }
 
-        return w;
+        if (mine > 0 && theirs == 0) {
+            this.beaconPull = Math.min(1.0F, this.beaconPull + 0.04F);
+        } else if (theirs > 0 && mine == 0) {
+            this.beaconPull = Math.max(-1.0F, this.beaconPull - 0.04F);
+        }
+
+        if (this.beaconPull >= 1.0F) {
+            this.beaconOwner = 0;
+        } else if (this.beaconPull <= -1.0F) {
+            this.beaconOwner = 1;
+        }
+    }
+
+    private void stand(Unit u) {
+        u.hp -= u.maxHp / (BUILDING_LIFE * 20.0F);
+        Cards.Card c = Cards.card(Cards.helper(u.card.id()));
+        if (c != null) {
+            u.brood += 0.05F;
+            if (u.brood >= 4.0F) {
+                u.brood = 0.0F;
+                Unit n = new Unit(c, u.side, clampX(u.x), u.y + (u.side == 0 ? -0.8F : 0.8F), u.level, this.nextId++);
+                n.deploy = 0.3F;
+                this.units.add(n);
+            }
+        }
     }
 
     private void land(Spell sp) {
         Cards.Card c = sp.card;
         float s = Cards.scale(sp.level);
         float r2 = c.radius() * c.radius();
-        this.fx.add(new Fx(sp.x, sp.y, sp.x, sp.y, c.damage() < 0 ? 3 : (c.stun() > 1.0F ? 4 : 2), this.time));
+        this.fx.add(new Fx(sp.x, sp.y, sp.x, sp.y, c.damage() < 0 ? 3 : (c.stun() > 1.0F ? 4 : 2), this.time, c.id()));
 
         for (Unit u : this.units) {
             if (!(d2(sp.x, sp.y, u.x, u.y) > r2)) {
@@ -363,11 +415,12 @@ public final class CardBattle {
         Cards.Card c = u.card;
         Object target = null;
         float best = Float.MAX_VALUE;
-        if (c.targets() != Cards.Targets.BUILDINGS) {
+        {
             float sight = Math.max(5.0F, c.range() + 1.5F);
 
             for (Unit o : this.units) {
-                if (o.side != u.side && !(o.hp <= 0.0F) && !(o.deploy > 0.0F) && (!o.flying() || c.targets() != Cards.Targets.GROUND)) {
+                if (o.side != u.side && !(o.hp <= 0.0F) && !(o.deploy > 0.0F) && (!o.flying() || c.targets() != Cards.Targets.GROUND)
+                    && (o.building() || c.targets() != Cards.Targets.BUILDINGS)) {
                     float d = d2(u.x, u.y, o.x, o.y);
                     if (d < sight * sight && d < best) {
                         best = d;
@@ -407,19 +460,23 @@ public final class CardBattle {
                     u.attackAnim = 0.15F;
                     this.strike(u, target, tx, ty);
                 }
-            } else {
+            } else if (!u.building()) {
                 float mx = tx;
                 float my = ty;
                 boolean uTop = u.y < 7.5F;
                 boolean tTop = ty < 7.5F;
-                if (!u.flying() && uTop != tTop) {
-                    float bx = Math.abs(u.x - BRIDGES[0]) < Math.abs(u.x - BRIDGES[1]) ? BRIDGES[0] : BRIDGES[1];
-                    if (Math.abs(u.x - bx) > 0.2F) {
+                boolean onBridge = overGap(u.y);
+                if (!u.flying() && !(onBridge && overGap(ty)) && (uTop != tTop || onBridge || overGap(ty))) {
+                    float bx = overGap(ty) ? crossing(tx, tx) : crossing(u.x, onBridge ? u.x : tx);
+                    if (onBridge) {
                         mx = bx;
-                        my = uTop ? 6.8F : 8.2F;
+                        my = tTop ? GAP_TOP - 0.2F : GAP_BOTTOM + 0.2F;
+                    } else if (Math.abs(u.x - bx) > 0.25F) {
+                        mx = bx;
+                        my = uTop ? GAP_TOP - 0.2F : GAP_BOTTOM + 0.2F;
                     } else {
                         mx = bx;
-                        my = uTop ? 8.3F : 6.7F;
+                        my = uTop ? GAP_BOTTOM + 0.3F : GAP_TOP - 0.3F;
                     }
                 }
 
@@ -442,14 +499,36 @@ public final class CardBattle {
                             }
                         }
                     }
+
+                    if (!u.flying() && overGap(u.y)) {
+                        float bx = crossing(u.x, u.x);
+                        float wide = bx == BEACON_X ? 0.75F : 0.45F;
+                        u.x = Math.max(bx - wide, Math.min(bx + wide, u.x));
+                    }
                 }
             }
         }
     }
 
+    static boolean overGap(float y) {
+        return y > GAP_TOP && y < GAP_BOTTOM;
+    }
+
+    static float crossing(float from, float to) {
+        float best = BRIDGES[0];
+
+        for (float b : BRIDGES) {
+            if (Math.abs(from - b) + Math.abs(to - b) < Math.abs(from - best) + Math.abs(to - best)) {
+                best = b;
+            }
+        }
+
+        return best;
+    }
+
     private void strike(Unit u, Object dest, float tx, float ty) {
         Cards.Card c = u.card;
-        this.fx.add(new Fx(u.x, u.y, tx, ty, c.range() >= 1.5F ? 1 : 5, this.time));
+        this.fx.add(new Fx(u.x, u.y, tx, ty, c.range() >= 1.5F ? 1 : 5, this.time, c.id()));
         if (dest instanceof Tower t) {
             t.hp = t.hp - Math.round(u.damage);
             t.hitFlash = 0.2F;
@@ -510,7 +589,7 @@ public final class CardBattle {
                     if (c != null && !(c.cost() > this.mana[1]) && c.kind() != Cards.Kind.SPELL && c.hp() < 900) {
                         bestSlot = i;
                         bx = pushing.x;
-                        by = 6.4F;
+                        by = 5.8F;
                         break;
                     }
                 }
@@ -543,7 +622,7 @@ public final class CardBattle {
                         } else if (c.targets() != Cards.Targets.BUILDINGS && (!threat.flying() || c.targets() != Cards.Targets.GROUND)) {
                             bestSlot = i;
                             bx = threat.x + (this.rnd.nextFloat() - 0.5F);
-                            by = Math.max(1.5F, Math.min(6.5F, threat.y - 2.2F));
+                            by = Math.max(1.5F, Math.min(5.9F, threat.y - 2.2F));
                         }
                     }
                 }
@@ -566,8 +645,9 @@ public final class CardBattle {
                 }
 
                 bestSlot = tank >= 0 ? tank : any;
-                bx = BRIDGES[lane] + (this.rnd.nextFloat() - 0.5F);
-                by = tank >= 0 ? 2.2F : 5.5F;
+                boolean forBeacon = this.botSkill > 0 && this.beaconOwner != 1 && this.rnd.nextInt(3) == 0;
+                bx = (forBeacon ? BEACON_X : BRIDGES[lane * 2]) + (this.rnd.nextFloat() - 0.5F);
+                by = tank >= 0 ? 2.6F : 5.4F;
             }
 
             if (bestSlot >= 0) {
@@ -621,7 +701,7 @@ public final class CardBattle {
         return d;
     }
 
-    public record Fx(float x0, float y0, float x1, float y1, int kind, float at) {
+    public record Fx(float x0, float y0, float x1, float y1, int kind, float at, String by) {
     }
 
     public static final class Spell {
@@ -689,6 +769,8 @@ public final class CardBattle {
         public final float damage;
         public Object target;
         public final int id;
+        public final int level;
+        float brood;
 
         Unit(Cards.Card card, int side, float x, float y, int lvl, int id) {
             this.card = card;
@@ -700,10 +782,15 @@ public final class CardBattle {
             this.damage = card.damage() * s;
             this.deploy = 1.0F;
             this.id = id;
+            this.level = lvl;
         }
 
         public boolean flying() {
             return this.card.flying();
+        }
+
+        public boolean building() {
+            return this.card.speed() == 0.0F;
         }
 
         public float radius() {

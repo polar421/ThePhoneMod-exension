@@ -9,13 +9,16 @@ import dev.thephonemod.call.Ringtones;
 import dev.thephonemod.chat.Rich;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.compat.PhoneFonts;
+import dev.thephonemod.games.Bets;
 import dev.thephonemod.media.Avatars;
 import dev.thephonemod.media.Images;
 import dev.thephonemod.media.Photos;
 import dev.thephonemod.media.WebView;
+import dev.thephonemod.net.Admin;
 import dev.thephonemod.net.Blog;
 import dev.thephonemod.net.Share;
 import dev.thephonemod.proto.ChatFilter;
+import dev.thephonemod.proto.Creators;
 import dev.thephonemod.video.Clip;
 import java.net.URI;
 import java.time.LocalTime;
@@ -23,6 +26,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
@@ -124,6 +128,35 @@ abstract class PhoneUiBase {
 
     public abstract void openRingtones(UUID person);
 
+    public boolean phoneTurned;
+    // these need the tall screen
+    private static final Set<App> UPRIGHT = EnumSet.of(
+        App.HOME, App.CAMERA, App.CALL, App.CALC, App.PIXEL, App.PET, App.MINE, App.MINE_EDIT, App.CHANNEL, App.VIDEO, App.VIDEO_SHORTS, App.YT_WATCH, App.YT_SHORTS,
+        App.MITCH_GO, App.MITCH_WATCH, App.STACKER, App.STACKER_PLAY, App.STACKER_BATTLE, App.SNAKE, App.FLAP, App.RUN, App.SIEGE, App.CHESS_PLAY, App.DIGGER,
+        App.HOP, App.SWEEPER, App.CONNECT4_PLAY, App.SKETCH_PLAY, App.PURRZLE, App.RHYTHM_PLAY, App.CARDS_PLAY, App.CARDS_DECK, App.ALARM_RING, App.WELCOME
+    );
+
+    public boolean canTurn() {
+        return !UPRIGHT.contains(this.app);
+    }
+
+    public boolean phoneAcross() {
+        return this.phoneTurned && this.canTurn() && !this.sidewaysVideo();
+    }
+
+    public void rotatePhone() {
+        if (this.app == App.VIDEO || this.app == App.MITCH_WATCH || this.app == App.YT_WATCH) {
+            this.videoFull = false;
+            this.videoSideways = !this.videoSideways;
+            return;
+        }
+
+        this.phoneTurned = !this.phoneTurned;
+        if (this.phoneTurned && this.app != App.HOME && !this.canTurn()) {
+            this.toast("This one stays upright. Your other apps turn");
+        }
+    }
+
     public boolean sidewaysVideo() {
         return this.videoSideways
             && (this.app == App.VIDEO || this.app == App.MITCH_WATCH)
@@ -167,7 +200,19 @@ abstract class PhoneUiBase {
     void onLeave(App from) {
     }
 
+    Bets.Round round() {
+        return null;
+    }
+
     void openEditor(Clip c) {
+    }
+
+    boolean webFull() {
+        return false;
+    }
+
+    boolean webWide() {
+        return false;
     }
 
     boolean flatOverlay() {
@@ -543,6 +588,31 @@ abstract class PhoneUiBase {
         }
     }
 
+    String crowned(UUID id, String name, int maxW) {
+        return Crown.on(id, this.ellipsize(name, Creators.is(id) ? maxW - 12 : maxW));
+    }
+
+    String crownedBold(UUID id, String name, int maxW) {
+        return Crown.bold(id, this.ellipsize(name, Creators.is(id) ? maxW - 12 : maxW));
+    }
+
+    int removeButton(Gfx g, UUID id, String name, int x, int y, int w) {
+        if (!Admin.admin || Creators.is(id) || id.equals(Compat.myId())) {
+            return y;
+        }
+
+        boolean out = Admin.removed(name);
+        String label = out ? "Let back in" : "Remove from The Phone Mod";
+        this.button(g, x, y, w, 14, label, out ? 0xFF1F3323 : 0xFF3A2328, out ? 0xFF5FBF6A : 0xFFFF6961, () -> this.openPopup(
+            out ? "Let " + name + " back in?" : "Remove " + name + "?",
+            List.of(new PopItem(out ? "Let back in" : "Remove, wipe posts", out ? 0xFF34C759 : 0xFFFF3B30, () -> {
+                Admin.setRemoved(name, !out);
+                this.toast(out ? name + " can use the phone again" : name + " was removed");
+            }))
+        ));
+        return y + 18;
+    }
+
     void threadAvatar(Gfx g, UUID id, int cx, int cy, int r) {
         if (PhoneData.ANNOUNCEMENTS.equals(id)) {
             circle(g, cx, cy, r, 0xFFFF9F0A);
@@ -872,7 +942,6 @@ abstract class PhoneUiBase {
         CHESS_PLAY,
         DIGGER,
         HOP,
-        HOP_PLAY,
         MITCH,
         MITCH_GO,
         MITCH_WATCH,

@@ -8,6 +8,7 @@ import dev.thephonemod.media.RenderQuirks;
 import dev.thephonemod.media.WebView;
 import dev.thephonemod.ui.Gfx;
 import dev.thephonemod.video.GameSounds;
+import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -63,6 +64,9 @@ public final class Compat {
 
     public static void resizeMainTarget(int w, int h) {
         mainTarget().resize(w, h);
+    }
+
+    static void useMainTarget() {
     }
 
     public static void leaveWorld(Component why) {
@@ -173,6 +177,12 @@ public final class Compat {
     public static void uploadTexture(Object tex, int[] abgr, int w, int h) {
         DynamicTexture t = (DynamicTexture)tex;
         MemoryUtil.memIntBuffer(t.getPixels().getPointer(), w * h).put(abgr, 0, w * h);
+        t.upload();
+    }
+
+    public static void uploadTexture(Object tex, ByteBuffer rgba, int w, int h) {
+        DynamicTexture t = (DynamicTexture)tex;
+        MemoryUtil.memCopy(MemoryUtil.memAddress(rgba, 0), t.getPixels().getPointer(), w * h * 4L);
         t.upload();
     }
 

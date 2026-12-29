@@ -92,7 +92,7 @@ final class HandMotion {
         float on = Math.max(0.0F, Math.min(1.0F, l));
         float near = Math.max(0.0F, Math.min(1.0F, this.raise.value() - 1.0F));
         float still = 1.0F - near;
-        float in = middle ? 1.0F : 0.22F * still;
+        float in = middle ? 1.0F : 0.22F * still + 0.14F * near;
         float px = this.x.value() * (1.0F - in * on) + (float)Math.sin(this.step) * 0.013F * w;
         float py = this.y.value()
             + 0.05F * still * on

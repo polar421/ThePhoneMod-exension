@@ -4,8 +4,12 @@ import dev.thephonemod.HandPhone;
 import dev.thephonemod.PhoneData;
 import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.compat.Compat;
+import dev.thephonemod.compat.PlaySounds;
+import dev.thephonemod.games.Bets;
 import dev.thephonemod.games.ConnectFour;
 import dev.thephonemod.games.FourOnline;
+import dev.thephonemod.games.hd.FourTable;
+import dev.thephonemod.games.hd.Ui;
 import dev.thephonemod.games.Sketch;
 import dev.thephonemod.media.Drops;
 import dev.thephonemod.media.Images;
@@ -33,6 +37,7 @@ abstract class PartyScreens extends PetScreens {
     ConnectFour four;
     int fourLevel = 1;
     private long botMoveAt;
+    private final FourTable fourTable = new FourTable();
     private final Random fourRandom = new Random();
     private final Set<UUID> sketchPicks = new LinkedHashSet<>();
     final PhoneUiBase.Field sketchGuessField = new PhoneUiBase.Field(32);
@@ -89,6 +94,35 @@ abstract class PartyScreens extends PetScreens {
         } else {
             this.go(PhoneUiBase.App.CONNECT4_PLAY);
         }
+    }
+
+    @Override
+    Bets.Round round() {
+        ConnectFour g = this.app == PhoneUiBase.App.CONNECT4_PLAY ? this.fourGame() : null;
+        if (g == null) {
+            return super.round();
+        }
+
+        if (this.fourMode == FourMode.LOCAL) {
+            return null;
+        }
+
+        boolean online = this.fourMode == FourMode.ONLINE;
+        int me = online ? FourOnline.me : 1;
+        Bets.End end = g.winner == 0 ? null : g.winner == 3 ? Bets.End.DRAW : g.winner == me ? Bets.End.WON : Bets.End.LOST;
+        boolean moved = g.moves >= me;
+        if (online) {
+            String why = FourOnline.endedBy;
+            if (end == null && why != null) {
+                end = why.endsWith("you win") ? Bets.End.WON : why.equals("You resigned") ? Bets.End.LOST : Bets.End.DRAW;
+            }
+
+            return Bets.Round.of("Connect Four", g, moved, end, 0, new Bets.Offer("Beat " + FourOnline.opponentName, 2)).withFriend();
+        }
+
+        String bot = this.fourLevel == 0 ? "easy" : this.fourLevel == 1 ? "medium" : "hard";
+        double times = this.fourLevel == 0 ? 1.5 : this.fourLevel == 1 ? 2 : 3;
+        return Bets.Round.of("Connect Four", g, moved, end, 0, new Bets.Offer("Beat the " + bot + " bot", times));
     }
 
     private ConnectFour fourGame() {
@@ -201,126 +235,99 @@ abstract class PartyScreens extends PetScreens {
         String title = this.fourMode == FourMode.ONLINE
             ? "vs " + FourOnline.opponentName
             : (this.fourMode == FourMode.BOT ? "vs bot" : "Pass and play");
-        int top = this.header(g, title, true);
         if (game == null) {
+            int top = this.header(g, title, true);
             this.centered(g, "No game", this.sx + this.sw / 2, top + 30, 0xFF9A9AA4);
-        } else {
-            long now = System.currentTimeMillis();
-            if (this.fourMode == FourMode.BOT && game.winner == 0 && game.turn == 2) {
-                if (this.botMoveAt == 0L) {
-                    this.botMoveAt = now + 450L;
-                } else if (now >= this.botMoveAt) {
-                    this.botMoveAt = 0L;
-                    int col = game.botMove(this.fourLevel == 0 ? 2 : (this.fourLevel == 1 ? 4 : 7), this.fourLevel == 2 ? null : this.fourRandom);
-                    if (col >= 0) {
-                        game.drop(col);
-                        ThePhoneMod.playClick(0.9F);
-                    }
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        if (this.fourMode == FourMode.BOT && game.winner == 0 && game.turn == 2) {
+            if (this.botMoveAt == 0L) {
+                this.botMoveAt = now + 650L;
+            } else if (now >= this.botMoveAt) {
+                this.botMoveAt = 0L;
+                int col = game.botMove(this.fourLevel == 0 ? 2 : (this.fourLevel == 1 ? 4 : 7), this.fourLevel == 2 ? null : this.fourRandom);
+                if (col >= 0) {
+                    game.drop(col);
                 }
-            }
-
-            int cell = Math.min((this.sw - 10) / 7, (this.sh - 80) / 6);
-            int bw = cell * 7;
-            int bh = cell * 6;
-            int bx = this.sx + (this.sw - bw) / 2;
-            int by = top + 22;
-            int myDisc = this.fourMode == FourMode.ONLINE ? FourOnline.me : (this.fourMode == FourMode.BOT ? 1 : game.turn);
-            String stat;
-            if (this.fourMode == FourMode.ONLINE && FourOnline.endedBy != null) {
-                stat = FourOnline.endedBy;
-            } else if (game.winner == 3) {
-                stat = "It's a draw";
-            } else if (game.winner != 0) {
-                stat = this.fourMode == FourMode.LOCAL
-                    ? (game.winner == 1 ? "Red" : "Yellow") + " wins!"
-                    : (game.winner == myDisc ? "You win!" : (this.fourMode == FourMode.BOT ? "The bot wins" : FourOnline.opponentName + " wins"));
-            } else if (this.fourMode == FourMode.LOCAL) {
-                stat = (game.turn == 1 ? "Red" : "Yellow") + "'s turn";
-            } else {
-                stat = game.turn == myDisc
-                    ? "Your turn"
-                    : (this.fourMode == FourMode.BOT ? "Bot is thinking..." : FourOnline.opponentName + "'s turn");
-            }
-
-            this.centeredScaled(g, stat, this.sx + this.sw / 2, top + 5, 0.8F, game.winner != 0 && game.winner == myDisc ? 0xFF34C759 : -1);
-            if (game.winner == 0) {
-                int dc = game.turn == 1 ? 0xFFE53935 : 0xFFFFC928;
-                circle(g, this.sx + this.sw / 2 + Math.round(this.font().width(stat) * 0.4F) + 8, top + 8, 3, dc);
-            }
-
-            roundRect(g, bx - 3, by - 3, bw + 6, bh + 6, 6, 0xFF1E5FD8);
-
-            for (int r = 0; r < 6; r++) {
-                for (int c = 0; c < 7; c++) {
-                    int v = game.cells[r][c];
-                    int cx = bx + c * cell + cell / 2;
-                    int cy = by + r * cell + cell / 2;
-                    circle(g, cx, cy, cell / 2 - 1, v == 0 ? 0xFF0B0F1E : (v == 1 ? 0xFFE53935 : 0xFFFFC928));
-                    if (v != 0) {
-                        circle(g, cx - cell / 8, cy - cell / 8, Math.max(1, cell / 6), v == 1 ? 1157627903 : 1442840575);
-                    }
-                }
-            }
-
-            if (game.line != null && now / 300L % 2L == 0L) {
-                for (int[] p : game.line) {
-                    circle(g, bx + p[1] * cell + cell / 2, by + p[0] * cell + cell / 2, Math.max(2, cell / 5), -1);
-                }
-            } else if (game.lastRow >= 0) {
-                g.fill(
-                    bx + game.lastCol * cell + cell / 2 - 1,
-                    by + game.lastRow * cell + cell / 2 - 1,
-                    bx + game.lastCol * cell + cell / 2 + 1,
-                    by + game.lastRow * cell + cell / 2 + 1,
-                    -1996488705
-                );
-            }
-
-            boolean canPlay = game.winner == 0
-                && (
-                    this.fourMode == FourMode.LOCAL
-                        || this.fourMode == FourMode.BOT && game.turn == 1
-                        || this.fourMode == FourMode.ONLINE && FourOnline.myTurn()
-                );
-
-            for (int c = 0; c < 7; c++) {
-                int col = c;
-                this.hit(bx + c * cell, by - 3, bx + (c + 1) * cell, by + bh + 3, () -> {
-                    if (canPlay) {
-                        if (this.fourMode == FourMode.ONLINE) {
-                            FourOnline.drop(col);
-                        } else if (game.drop(col)) {
-                            ThePhoneMod.playClick(1.1F);
-                        }
-                    }
-                });
-            }
-
-            int y = by + bh + 8;
-            if (this.fourMode == FourMode.ONLINE) {
-                if (FourOnline.playing()) {
-                    this.button(g, this.sx + 5, y, this.sw - 10, 14, "Resign", 0xFF3A2328, 0xFFFF6961, FourOnline::resign);
-                } else if (FourOnline.started && FourOnline.endedBy == null
-                    || FourOnline.endedBy != null
-                        && !FourOnline.endedBy.contains("left")
-                        && !FourOnline.endedBy.contains("closed")
-                        && !FourOnline.endedBy.contains("connection")) {
-                    this.button(
-                        g,
-                        this.sx + 5,
-                        y,
-                        this.sw - 10,
-                        14,
-                        FourOnline.rematchAsked ? "Waiting for " + FourOnline.opponentName + "..." : (FourOnline.rematchOffered ? "Accept rematch" : "Rematch"),
-                        0xFF1E5FD8,
-                        -1,
-                        FourOnline::rematch
-                    );
-                }
-            } else if (game.winner != 0 || this.fourMode == FourMode.LOCAL) {
-                this.button(g, this.sx + 5, y, this.sw - 10, 14, "New game", 0xFF1E5FD8, -1, () -> this.four = new ConnectFour());
             }
         }
+
+        int myDisc = this.fourMode == FourMode.ONLINE ? FourOnline.me : (this.fourMode == FourMode.BOT ? 1 : game.turn);
+        String stat;
+        if (this.fourMode == FourMode.ONLINE && FourOnline.endedBy != null) {
+            stat = FourOnline.endedBy;
+        } else if (game.winner == 3) {
+            stat = "It's a draw";
+        } else if (game.winner != 0) {
+            stat = this.fourMode == FourMode.LOCAL
+                ? (game.winner == 1 ? "Redstone" : "Gold") + " wins!"
+                : (game.winner == myDisc ? "You win!" : (this.fourMode == FourMode.BOT ? "The bot wins" : FourOnline.opponentName + " wins"));
+        } else if (this.fourMode == FourMode.LOCAL) {
+            stat = (game.turn == 1 ? "Redstone" : "Gold") + "'s turn";
+        } else {
+            stat = game.turn == myDisc
+                ? "Your turn"
+                : (this.fourMode == FourMode.BOT ? "Bot is thinking..." : FourOnline.opponentName + "'s turn");
+        }
+
+        boolean mine = game.winner == 0
+            && (
+                this.fourMode == FourMode.LOCAL
+                    || this.fourMode == FourMode.BOT && game.turn == 1
+                    || this.fourMode == FourMode.ONLINE && FourOnline.myTurn()
+            );
+        String label = null;
+        Runnable press = null;
+        if (this.fourMode == FourMode.ONLINE) {
+            if (FourOnline.playing()) {
+                label = "Resign";
+                press = FourOnline::resign;
+            } else if (FourOnline.started && FourOnline.endedBy == null
+                || FourOnline.endedBy != null
+                    && !FourOnline.endedBy.contains("left")
+                    && !FourOnline.endedBy.contains("closed")
+                    && !FourOnline.endedBy.contains("connection")) {
+                label = FourOnline.rematchAsked ? "Waiting..." : (FourOnline.rematchOffered ? "Accept rematch" : "Rematch");
+                press = FourOnline::rematch;
+            }
+        } else if (game.winner != 0 || this.fourMode == FourMode.LOCAL) {
+            label = "New game";
+            press = () -> this.four = new ConnectFour();
+        }
+
+        FourTable.Look look = new FourTable.Look(
+            title, stat, game.winner != 0 && game.winner == myDisc ? Ui.GREEN : -1, game.winner == 0 ? game.turn : (game.winner < 3 ? game.winner : 0), game, mine, label
+        );
+        float[] m = this.mouseOnScreen();
+        this.fourTable.hover(m == null ? -1.0F : m[0], m == null ? -1.0F : m[1]);
+        this.paint(g, (canvas, dt) -> this.fourTable.draw(canvas, look, dt));
+        if (this.fourTable.view.landed) {
+            this.fourTable.view.landed = false;
+            PlaySounds.play("place");
+        }
+
+        Runnable pressed = press;
+        this.touch(new StageScreens.Touch() {
+            @Override
+            public void press(float x, float y) {
+                int what = PartyScreens.this.fourTable.tapped(x, y);
+                if (what == FourTable.BACK) {
+                    PlaySounds.play("tap");
+                    PartyScreens.this.goBack();
+                } else if (what == FourTable.BUTTON && pressed != null) {
+                    PlaySounds.play("tap");
+                    pressed.run();
+                } else if (what >= 0 && what < 7 && mine) {
+                    if (PartyScreens.this.fourMode == FourMode.ONLINE) {
+                        FourOnline.drop(what);
+                    } else {
+                        game.drop(what);
+                    }
+                }
+            }
+        });
     }
 
     @Override

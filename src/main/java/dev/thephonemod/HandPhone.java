@@ -281,7 +281,7 @@ public final class HandPhone {
         }
 
         float speed = p.isPassenger() || !p.onGround() ? 0.0F : (float)p.getDeltaMovement().horizontalDistance();
-        MOTION.update(dt, mode, pose(HandMotion.Mode.HIDDEN), rest, ThePhoneMod.ui().sidewaysVideo(), spin, turnYaw, turnPitch, speed, Config.steadyPhone ? 0.35F : 1.0F);
+        MOTION.update(dt, mode, pose(HandMotion.Mode.HIDDEN), rest, ThePhoneMod.ui().sidewaysVideo() || ThePhoneMod.ui().phoneAcross(), spin, turnYaw, turnPitch, speed, Config.steadyPhone ? 0.35F : 1.0F);
         return MOTION.raised();
     }
 
@@ -529,7 +529,7 @@ public final class HandPhone {
 
         if (!(u < -0.03F) && !(u > 1.03F) && !(v < -0.03F) && !(v > 1.03F)) {
             int[] sz = PhoneUi.phoneSize(w.getGuiScaledHeight());
-            return new float[]{u * sz[0], v * sz[1]};
+            return ThePhoneMod.ui().phoneAcross() ? new float[]{v * sz[1], (1.0F - u) * sz[0]} : new float[]{u * sz[0], v * sz[1]};
         } else {
             return null;
         }
@@ -542,6 +542,12 @@ public final class HandPhone {
 
         Window w = Minecraft.getInstance().getWindow();
         int[] size = PhoneUi.phoneSize(w.getGuiScaledHeight());
+        if (ThePhoneMod.ui().phoneAcross()) {
+            float x = ux;
+            ux = size[0] - uy;
+            uy = x;
+        }
+
         Vector3f a = new Vector3f(c10).sub(c00).mul(ux / size[0]);
         Vector3f b = new Vector3f(c01).sub(c00).mul(uy / size[1]);
         Vector3f p = new Vector3f(c00).add(a).add(b);

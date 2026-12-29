@@ -9,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.joml.Matrix4f;
 
 public final class ThirdPersonPhone {
-    public static float[] HAND = new float[]{0.0F, 0.06F, -0.06F, 15.0F, 0.0F, 0.0F, 0.42F};
+    public static float[] HAND = new float[]{0.0F, 0.08F, 0.03F, 15.0F, 0.0F, 0.0F, 0.8F};
     public static float[] ARM = new float[]{-1.3F, 0.42F, 0.45F};
     private static final int[] ICONS = new int[]{0xFF4CAF50, 0xFF2196F3, 0xFFFFC107, 0xFFE91E63, 0xFF9C27B0, 0xFF00BCD4, 0xFFFF5722, 0xFF8BC34A};
     private static final Set<UUID> seen = ConcurrentHashMap.newKeySet();
@@ -66,6 +66,22 @@ public final class ThirdPersonPhone {
             )
         );
         return out;
+    }
+
+    public static List<Cosmetics.Quad> privateScreen() {
+        List<Cosmetics.Quad> out = new ArrayList<>();
+        flat(out, -0.1875F, -0.375F, 0.1875F, 0.375F, 0.03425F, 0xFF15151B);
+        float z = 0.03525F;
+        flat(out, -0.05F, -0.06F, 0.05F, 0.02F, z, 0xFF9A9AA4);
+        flat(out, -0.035F, 0.02F, -0.02F, 0.06F, z, 0xFF9A9AA4);
+        flat(out, 0.02F, 0.02F, 0.035F, 0.06F, z, 0xFF9A9AA4);
+        flat(out, -0.035F, 0.06F, 0.035F, 0.075F, z, 0xFF9A9AA4);
+        flat(out, -0.008F, -0.035F, 0.008F, -0.005F, z + 0.001F, 0xFF15151B);
+        return out;
+    }
+
+    private static void flat(List<Cosmetics.Quad> out, float x0, float y0, float x1, float y1, float z, int color) {
+        out.add(new Cosmetics.Quad(new float[]{x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z}, 0.0F, 0.0F, 1.0F, color));
     }
 
     public static void seen(UUID who) {

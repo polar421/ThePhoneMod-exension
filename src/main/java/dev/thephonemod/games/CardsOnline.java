@@ -21,7 +21,7 @@ public final class CardsOnline {
     private static final int D_PLAY = 4;
     private static final int D_RESIGN = 5;
     private static final int D_REMATCH = 6;
-    static final int RULES = 2;
+    static final int RULES = 3;
     private static final int TICK_EVERY = 2;
     private static final int SUM_EVERY = 20;
     private static final long COUNTDOWN_MS = 2500L;
@@ -305,12 +305,12 @@ public final class CardsOnline {
             w.s(id).i(Math.max(1, Cards.level(id)));
         }
 
-        w.i(2);
+        w.i(RULES);
     }
 
     private static boolean sameRules(Proto.Reader d) throws IOException {
         int theirs = d.more() ? d.i() : 1;
-        if (theirs == 2) {
+        if (theirs == RULES) {
             return true;
         }
 
@@ -366,7 +366,7 @@ public final class CardsOnline {
             w.s(id).i(guestLevels.getOrDefault(id, 1));
         }
 
-        w.i(2);
+        w.i(RULES);
         send(w);
         begin(CardBattle.versus(myDeck, myLevels, guestDeck, guestLevels, seed));
     }

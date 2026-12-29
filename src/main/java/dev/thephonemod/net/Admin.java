@@ -1,18 +1,23 @@
 package dev.thephonemod.net;
 
 import dev.thephonemod.ThePhoneMod;
+import dev.thephonemod.compat.Compat;
+import dev.thephonemod.proto.Creators;
 import dev.thephonemod.proto.Proto;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 
 public final class Admin {
     public static volatile boolean admin;
     public static final List<String[]> log = new ArrayList<>();
     public static int version;
+    private static final Set<String> removed = new HashSet<>();
     private static final int MAX_LOG = 400;
     public static volatile boolean moderator;
     public static final List<Report> reports = new ArrayList<>();
@@ -33,12 +38,25 @@ public final class Admin {
         }
     }
 
+    public static boolean removed(String name) {
+        return removed.contains(name.toLowerCase(Locale.ROOT));
+    }
+
+    public static void setRemoved(String name, boolean out) {
+        run((out ? "block name " : "unblock name ") + name);
+        run("blocks");
+    }
+
     public static String role() {
+        if (Creators.is(Compat.myId())) {
+            return "creator";
+        }
+
         return moderator ? "moderator" : "admin";
     }
 
     public static String panel() {
-        return moderator ? "Moderator panel" : "Admin panel";
+        return role().substring(0, 1).toUpperCase(Locale.ROOT) + role().substring(1) + " panel";
     }
 
     public static void onState(boolean on, boolean mod) {
@@ -47,8 +65,12 @@ public final class Admin {
             boolean wasMod = moderator;
             admin = on;
             moderator = on && mod;
+            if (on && !was) {
+                run("blocks");
+            }
+
             if (on && (!was || wasMod != moderator)) {
-                ThePhoneMod.ui().toast("You're " + (moderator ? "a moderator" : "an admin") + " on this relay: Settings › " + panel());
+                ThePhoneMod.ui().toast("You're " + (role().startsWith("a") ? "an " : "a ") + role() + ": Settings › " + panel());
             }
 
             if (!on && was) {
@@ -81,6 +103,13 @@ public final class Admin {
                 Collections.reverse(reports);
                 reportsLoaded = true;
                 reportsVersion++;
+            }
+
+            for (String l : lines) {
+                if (l.startsWith("Blocked names: ")) {
+                    removed.clear();
+                    removed.addAll(List.of(l.substring(15).split(", ")));
+                }
             }
 
             log.add(new String[]{"cmd", cmd});

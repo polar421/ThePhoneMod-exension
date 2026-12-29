@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.thephonemod.net.Google;
 import dev.thephonemod.net.Web;
+import dev.thephonemod.net.YouTube;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -64,7 +65,7 @@ public final class YouTubeChat {
             Google.api("liveBroadcasts?part=snippet&broadcastStatus=active&broadcastType=all&maxResults=5", true, r -> {
                 if (gen == generation) {
                     if (!r.ok()) {
-                        fail("YouTube: " + r.error());
+                        fail("YouTube: " + YouTube.why(r));
                     } else {
                         for (JsonElement e : Web.arr(r.json(), "items")) {
                             JsonObject sn = Web.obj(e.getAsJsonObject(), "snippet");
@@ -87,7 +88,7 @@ public final class YouTubeChat {
                 Google.api("videos?part=snippet,liveStreamingDetails&id=" + id, false, r -> {
                     if (gen == generation) {
                         if (!r.ok()) {
-                            fail("YouTube: " + r.error());
+                            fail("YouTube: " + YouTube.why(r));
                         } else {
                             JsonArray items = Web.arr(r.json(), "items");
                             if (items.isEmpty()) {
@@ -155,7 +156,7 @@ public final class YouTubeChat {
                             } else if (r.status() != 401 && r.status() != 403) {
                                 pollAt = System.currentTimeMillis() + 15000L;
                             } else {
-                                fail("YouTube: " + err + (Google.signedIn() ? "" : " - try signing in to Google"));
+                                fail("YouTube: " + YouTube.why(r) + (Google.signedIn() ? "" : " - try signing in to Google"));
                             }
                         } else {
                             JsonObject j = r.json();
@@ -229,7 +230,7 @@ public final class YouTubeChat {
             if (r.ok()) {
                 myChannelId = Web.str(Web.obj(r.json(), "snippet"), "authorChannelId", myChannelId);
             } else {
-                StreamChat.note("YouTube didn't send that: " + r.error());
+                StreamChat.note("YouTube didn't send that: " + YouTube.why(r));
             }
         });
         return null;

@@ -9,6 +9,7 @@ import dev.thephonemod.media.RenderQuirks;
 import dev.thephonemod.media.WebView;
 import dev.thephonemod.ui.Gfx;
 import dev.thephonemod.video.GameSounds;
+import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -65,6 +66,18 @@ public final class Compat {
         t.resize(w, h, Minecraft.ON_OSX);
         Minecraft.getInstance().gameRenderer.resize(w, h);
         t.bindWrite(true);
+    }
+
+    static void useMainTarget() {
+        RenderTarget main = mainTarget();
+        RenderTarget glow = Minecraft.getInstance().levelRenderer.entityTarget();
+        if (glow != null) {
+            // the game clears this one first and keeps its viewport
+            glow.viewWidth = main.viewWidth;
+            glow.viewHeight = main.viewHeight;
+        }
+
+        main.bindWrite(true);
     }
 
     public static void leaveWorld(Component why) {
@@ -170,6 +183,12 @@ public final class Compat {
     public static void uploadTexture(Object tex, int[] abgr, int w, int h) {
         DynamicTexture t = (DynamicTexture)tex;
         MemoryUtil.memIntBuffer(((NativeImageAccessor)(Object)t.getPixels()).thephonemod$pixels(), w * h).put(abgr, 0, w * h);
+        t.upload();
+    }
+
+    public static void uploadTexture(Object tex, ByteBuffer rgba, int w, int h) {
+        DynamicTexture t = (DynamicTexture)tex;
+        MemoryUtil.memCopy(MemoryUtil.memAddress(rgba, 0), ((NativeImageAccessor)(Object)t.getPixels()).thephonemod$pixels(), w * h * 4L);
         t.upload();
     }
 

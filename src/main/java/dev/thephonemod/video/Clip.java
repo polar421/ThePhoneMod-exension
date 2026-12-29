@@ -1,6 +1,8 @@
 package dev.thephonemod.video;
 
 import dev.thephonemod.net.Mine;
+import dev.thephonemod.video.codec.HdVideo;
+import dev.thephonemod.video.codec.VideoKit;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -8,7 +10,9 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.AbstractList;
@@ -16,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 import org.jcodec.api.FrameGrab;
@@ -41,6 +46,8 @@ public final class Clip {
     public final int h;
     public final int fps;
     public Sound sound;
+    public Path hd;
+    public String hdSize;
     private final Supplier<Reader> readers;
     private static BufferedImage capFor;
     private static int[] capPixels;
@@ -68,6 +75,8 @@ public final class Clip {
     public Clip withSound(Sound s) {
         Clip c = new Clip(this.frames, this.w, this.h, this.fps, this.readers);
         c.sound = s;
+        c.hd = this.hd;
+        c.hdSize = this.hdSize;
         return c;
     }
 
@@ -88,6 +97,17 @@ public final class Clip {
 
     public boolean big() {
         return this.w > 144 || this.h > 256 || this.fps > 12 || this.frames.size() > 240;
+    }
+
+    public int longest() {
+        return Math.max(this.spec().maxFrames(), this.frames.size());
+    }
+
+    // Mine and texts only take a minute, saving a video keeps all of it
+    public Edit shortened(Edit e) {
+        int most = (int)Math.floor(this.spec().maxFrames() * (double)e.speed());
+        int end = Math.min(e.end(), this.frames.size());
+        return end - e.start() <= most ? e : new Edit(e.start(), e.start() + most, e.speed(), e.filter(), e.reverse(), e.caption());
     }
 
     public Spec spec() {
@@ -113,6 +133,48 @@ public final class Clip {
         }
 
         return c;
+    }
+
+    public static Clip fromFilm(Path file, Spec spec, IntConsumer progress) throws IOException {
+        try (VideoKit.Film f = HdVideo.kit().open(file)) {
+            float secs = Math.min(Recorder.MAX_SECONDS, f.frames() / (float)f.fps());
+            int n = Math.max(1, Math.round(secs * spec.fps()));
+            FrameStore out = secs <= spec.maxSeconds() ? new FrameStore(spec.w(), spec.h())
+                : FrameStore.onDisk(spec.w(), spec.h(), HdVideo.folder().resolve("editing.tmp"));
+            boolean wide = (long)f.width() * spec.h() > (long)f.height() * spec.w();
+            int w = wide ? Math.round((float)f.width() * spec.h() / f.height()) & ~1 : spec.w();
+            int h = wide ? spec.h() : Math.round((float)f.height() * spec.w() / f.width()) & ~1;
+            ByteBuffer px = VideoKit.room(w, h);
+            for (int i = 0; i < n; i++) {
+                f.read((int)((long)i * f.fps() / spec.fps()), px, w, h);
+                int[] to = new int[spec.w() * spec.h()];
+                argb(px, w, (w - spec.w()) / 2, Math.max(0, (h - spec.h()) / 2), to, spec.w(), Math.min(h, spec.h()));
+                out.add(to);
+                progress.accept((i + 1) * 100 / n);
+            }
+
+            Clip c = new Clip(out, spec.w(), spec.h(), spec.fps());
+            short[] pcm = f.sound(Recorder.MAX_SECONDS + 1);
+            if (pcm != null) {
+                c.sound = new Sound();
+                c.sound.pcm = pcm;
+            }
+
+            c.hd = file;
+            return c;
+        }
+    }
+
+    public static void argb(ByteBuffer rgba, int wide, int x0, int y0, int[] to, int w, int h) {
+        IntBuffer from = rgba.asIntBuffer();
+        for (int y = 0; y < h; y++) {
+            from.get((y0 + y) * wide + x0, to, y * w, w);
+        }
+
+        for (int i = 0; i < w * h; i++) {
+            int c = to[i];
+            to[i] = 0xFF000000 | c & 0xFF00 | (c & 0xFF) << 16 | c >> 16 & 0xFF;
+        }
     }
 
     public static Clip fromBytes(byte[] mp4) throws Exception {
@@ -281,7 +343,7 @@ public final class Clip {
     public Clip rendered(Edit e) {
         int s = Math.max(0, Math.min(e.start(), this.frames.size() - 1));
         int end = Math.max(s + 1, Math.min(e.end(), this.frames.size()));
-        int max = this.spec().maxFrames();
+        int max = this.longest() * 2;
         List<Integer> picked = new ArrayList<>();
 
         for (double i = s; i < end && picked.size() < max; i += e.speed()) {
@@ -339,7 +401,7 @@ public final class Clip {
         if (this.sound != null && !this.sound.empty()) {
             int s = Math.max(0, Math.min(e.start(), this.frames.size() - 1));
             int end = Math.max(s + 1, Math.min(e.end(), this.frames.size()));
-            int count = (int)Math.min(this.spec().maxFrames(), Math.ceil((double)(end - s) / e.speed()));
+            int count = (int)Math.min(this.longest() * 2, Math.ceil((double)(end - s) / e.speed()));
             int used = (int)Math.min(end, Math.ceil(s + (double)count * e.speed()));
             Sound out = this.sound.edit(s, used, e.speed(), e.reverse(), this.fps);
             if (out.pcm != null) {

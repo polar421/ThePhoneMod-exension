@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-abstract class SocialScreens extends SweeperScreens {
+abstract class SocialScreens extends MineScreens {
     UUID channelId;
     String channelName = "";
     final PhoneUiBase.Field bioField = new PhoneUiBase.Field(200);
@@ -81,7 +81,7 @@ abstract class SocialScreens extends SweeperScreens {
             }
 
             y += 44;
-            this.fitText(g, "§l" + name, this.sx + 7, y, this.sw - 14, -1);
+            this.fitText(g, Crown.bold(this.channelId, name), this.sx + 7, y, this.sw - 14, -1);
             y += 10;
             String pron = me ? Config.cardPronouns : (c != null ? c.pronouns() : "");
             String line2 = (pron.isEmpty() ? "" : (me ? pron : clean(pron)) + "  ·  ") + "@" + (c != null ? c.name() : this.channelName);
@@ -192,6 +192,8 @@ abstract class SocialScreens extends SweeperScreens {
                     );
                     y += 12;
                 }
+
+                y = this.removeButton(g, id, raw, this.sx + 5, y + 2, this.sw - 10);
             }
 
             g.endScissor();

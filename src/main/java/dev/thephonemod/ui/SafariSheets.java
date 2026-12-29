@@ -31,7 +31,6 @@ abstract class SafariSheets extends SafariBase {
     private static final int[] SIZES = {50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300};
     private static final int[] TILES = {0xFF5E8BFF, 0xFFFF7A59, 0xFF34C759, 0xFFAF52DE, 0xFFFF9500, 0xFF00A7C4, 0xFFFF4F79, 0xFF8E8E93};
 
-    boolean webWide;
     boolean editing;
     Line address;
     Line finding;
@@ -69,7 +68,6 @@ abstract class SafariSheets extends SafariBase {
 
     abstract void startEditing(Tab t);
 
-    abstract void leaveWide();
 
     boolean panelOpen() {
         return this.sheet != null || this.menu != null || Safari.front().pick != null;
@@ -253,8 +251,8 @@ abstract class SafariSheets extends SafariBase {
             all += row + (m.items.get(n).gap && n > 0 ? gap : 0.0F);
         }
 
-        float top = this.sy + (this.webWide ? 4.0F : 14.0F);
-        float yEnd = this.sy + this.sh - (this.webWide ? 4.0F : 9.0F);
+        float top = this.sy + (this.webWide() ? 4.0F : 14.0F);
+        float yEnd = this.sy + this.sh - (this.webWide() ? 4.0F : 9.0F);
         float h = Math.min(all, yEnd - top);
         float x = Mth.clamp(m.x - w * 0.3F, this.sx + 4.0F, this.sx + this.sw - w - 4.0F);
         float y = m.y + h + 4.0F <= yEnd ? m.y + 4.0F : m.y - h - 4.0F >= top ? m.y - h - 4.0F : yEnd - h;
@@ -394,7 +392,7 @@ abstract class SafariSheets extends SafariBase {
     }
 
     private float menuY() {
-        return Config.opt("safari.bar", "bottom").equals("top") || this.webWide ? (float)this.clickY + 6.0F : (float)this.clickY - 6.0F;
+        return Config.opt("safari.bar", "bottom").equals("top") || this.webWide() ? (float)this.clickY + 6.0F : (float)this.clickY - 6.0F;
     }
 
     void pageMenu(Tab t) {
@@ -443,13 +441,7 @@ abstract class SafariSheets extends SafariBase {
             }
         }
 
-        m.add(this.webWide ? "Back to the Phone" : "Full Screen", this.webWide ? "shrink" : "expand", () -> {
-            if (this.webWide) {
-                this.leaveWide();
-            } else {
-                this.webWide = true;
-            }
-        }).gap();
+        m.add(this.phoneAcross() ? "Turn Upright" : "Rotate Phone", "rotate", this::rotatePhone).gap();
         boolean marked = WebStore.has(WebStore.Shelf.BOOKMARKS, t.url);
         m.add(marked ? "Remove Bookmark" : "Add Bookmark", "book", () -> {
             if (marked) {
@@ -750,10 +742,10 @@ abstract class SafariSheets extends SafariBase {
         }
 
         int from = this.hits.size();
-        float w = this.webWide ? Math.min(this.sw, 230.0F) : this.sw;
+        float w = this.webWide() ? Math.min(this.sw, 230.0F) : this.sw;
         float x = this.sx + (this.sw - w) / 2.0F;
         float headH = 15.0F * this.k;
-        float most = this.sh - (this.webWide ? 6.0F : 15.0F);
+        float most = this.sh - (this.webWide() ? 6.0F : 15.0F);
         float h = s.tall > 0.0F ? most * s.tall : Math.min(most, s.need + headH + 12.0F);
         float y = this.sy + this.sh - (h - this.sheetPull) * up;
         g.scissor(this.sx, this.sy, this.sx + this.sw, this.sy + this.sh);
@@ -1365,7 +1357,7 @@ abstract class SafariSheets extends SafariBase {
 
         this.modal(() -> this.handFiles(t, null));
         Symbols.rect(g, this.sx, this.sy, this.sw, this.sh, 0x70000000);
-        float w = this.webWide ? Math.min(this.sw, 230.0F) : this.sw;
+        float w = this.webWide() ? Math.min(this.sw, 230.0F) : this.sw;
         float x = this.sx + (this.sw - w) / 2.0F;
         float y = this.sy + this.sh * 0.14F;
         float bottom = this.sy + this.sh;
@@ -1398,7 +1390,7 @@ abstract class SafariSheets extends SafariBase {
             return;
         }
 
-        int cols = this.webWide ? 5 : 3;
+        int cols = this.webWide() ? 5 : 3;
         float gap = 1.2F;
         float z = (w - gap * (cols - 1)) / cols;
         this.list(g, this.filesGlide, x, top, w, bottom - top, ly -> {
@@ -1490,7 +1482,7 @@ abstract class SafariSheets extends SafariBase {
         }
 
         float w = Math.min(want, this.sw - 8.0F);
-        float top = this.sy + (this.webWide ? 4.0F : 14.0F);
+        float top = this.sy + (this.webWide() ? 4.0F : 14.0F);
         float bot = this.sy + this.sh - 9.0F;
         float h = Math.min(all, Math.min(bot - top, 11.5F * row));
         float ax = p.main() ? px + p.x() * u : this.sx + (this.sw - w) / 2.0F;
@@ -1776,13 +1768,13 @@ abstract class SafariSheets extends SafariBase {
     void drawOverview(Gfx g, float over, float px, float py, float pw, float ph) {
         Tab front = Safari.front();
         List<Tab> l = new ArrayList<>(Safari.of(front.secret));
-        float top = this.sy + (this.webWide ? 6.0F : 13.0F);
-        float barH = 17.0F * this.k + (this.webWide ? 0.0F : 7.0F);
+        float top = this.sy + (this.webWide() ? 6.0F : 13.0F);
+        float barH = 17.0F * this.k + (this.webWide() ? 0.0F : 7.0F);
         float bottom = this.sy + this.sh - barH;
-        int cols = this.webWide ? Math.max(3, (int)(this.sw / 105.0F)) : 2;
+        int cols = this.webWide() ? Math.max(3, (int)(this.sw / 105.0F)) : 2;
         float gap = 5.0F * this.k;
         float cw = (this.sw - gap * (cols + 1)) / cols;
-        float ch = this.webWide ? cw * 0.66F : cw * 1.42F;
+        float ch = this.webWide() ? cw * 0.66F : cw * 1.42F;
         float row = ch + 11.0F * this.k;
         boolean search = l.size() > 4 || this.tabFind != null;
         float headH = search ? 16.0F * this.k : 2.0F * this.k;

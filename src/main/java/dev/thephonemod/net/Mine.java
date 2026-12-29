@@ -421,8 +421,13 @@ public final class Mine {
             boolean soundOk = withSound && clip.sound != null && Google.soundsOffered;
             posts.execute(() -> {
                 try {
-                    Clip rendered = clip.rendered(edit);
-                    Sound edited = soundOk ? clip.soundFor(edit) : null;
+                    Clip.Edit part = clip.shortened(edit);
+                    Clip rendered = clip.rendered(part);
+                    Sound edited = soundOk ? clip.soundFor(part) : null;
+                    if (edited != null && edited.events.size() > 3000) {
+                        edited.events.subList(3000, edited.events.size()).clear();
+                    }
+
                     if (bigOffered()) {
                         postBig(rendered, edited, cap);
                     } else {

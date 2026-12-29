@@ -262,7 +262,7 @@ public final class YouTube {
                 if (r.body().contains("commentsDisabled")) {
                     c.disabled = true;
                 } else {
-                    c.error = r.error();
+                    c.error = why(r);
                 }
             } else {
                 for (JsonElement e : Web.arr(r.json(), "items")) {
@@ -351,7 +351,7 @@ public final class YouTube {
                 r -> {
                     playlistsLoading = false;
                     if (!r.ok()) {
-                        playlistsError = r.error();
+                        playlistsError = why(r);
                         playlists = List.of();
                     } else {
                         List<Playlist> out = new ArrayList<>();
@@ -425,7 +425,7 @@ public final class YouTube {
         });
     }
 
-    static String why(Web.Reply r) {
+    public static String why(Web.Reply r) {
         String txt = r.body();
         if (r.status() == 0) {
             return r.error();

@@ -18,6 +18,7 @@ import dev.thephonemod.media.Photos;
 import dev.thephonemod.media.Wallpaper;
 import dev.thephonemod.net.BlockCast;
 import dev.thephonemod.net.Directory;
+import dev.thephonemod.proto.Creators;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -213,7 +214,7 @@ abstract class ChatScreens extends CallScreens {
                     boolean grp = ThePhoneMod.data.isGroup(id);
                     int unread = ThePhoneMod.data.unread.getOrDefault(id, 0);
                     this.threadAvatar(g, id, this.sx + 14, y + 13, 9);
-                    this.fitText(g, (unread > 0 ? "§l" : "") + name, this.sx + 27, y + 4, this.sw - 60, -1);
+                    this.fitText(g, unread > 0 ? Crown.bold(id, name) : Crown.on(id, name), this.sx + 27, y + 4, this.sw - 60, -1);
                     String preview;
                     if (last == null) {
                         preview = grp ? ThePhoneMod.data.groups.get(id).members.size() + " members - say hi!" : "";
@@ -273,7 +274,7 @@ abstract class ChatScreens extends CallScreens {
             this.threadAvatar(g, this.chatPeer, this.sx + 21, y + 10, 7);
             boolean announcements = PhoneData.ANNOUNCEMENTS.equals(this.chatPeer);
             int txtW = this.sw - 32 - (announcements ? 4 : 30);
-            this.fitText(g, name, this.sx + 31, y + 2, txtW, -1);
+            this.fitText(g, Crown.on(this.chatPeer, name), this.sx + 31, y + 2, txtW, -1);
             String stat;
             boolean good;
             if (announcements) {
@@ -582,7 +583,7 @@ abstract class ChatScreens extends CallScreens {
                     int nameY = cursor - 8;
                     if (nameY < btm && nameY + 8 > top) {
                         g.textScaled(
-                            this.ellipsize(PhoneData.nick(m.from, m.fromName), (int)((this.sw - 20) / 0.75F)),
+                            this.crowned(m.from, PhoneData.nick(m.from, m.fromName), (int)((this.sw - 20) / 0.75F)),
                             bx + 4,
                             nameY,
                             0.75F,
@@ -1164,9 +1165,9 @@ abstract class ChatScreens extends CallScreens {
                 if (y + rowH > top && y < bot) {
                     this.avatar(g, p.id(), p.name(), this.sx + 13, y + 10, 7);
                     PhoneData.Contact c = ThePhoneMod.data.contacts.get(p.id());
-                    String tag = c == null ? "" : (c.mutual() ? "Contact" : (c.state == 2 ? "Added you" : "Requested"));
+                    String tag = c == null || Creators.is(p.id()) ? "" : (c.mutual() ? "Contact" : (c.state == 2 ? "Added you" : "Requested"));
                     int tagW = tag.isEmpty() ? 0 : (int)(this.font().width(tag) * 0.6F) + 6;
-                    this.fitText(g, p.name(), this.sx + 24, y + 6, this.sw - 34 - tagW, -1);
+                    this.fitText(g, Crown.on(p.id(), p.name()), this.sx + 24, y + 6, this.sw - 34 - tagW, -1);
                     if (!tag.isEmpty()) {
                         g.textScaled(tag, this.sx + this.sw - 6 - tagW + 3, y + 7.5F, 0.6F, c.mutual() ? 0xFF34C759 : 0xFF9A9AA4);
                     }
@@ -1235,7 +1236,7 @@ abstract class ChatScreens extends CallScreens {
                     this.hit(this.sx, y, this.sx + 25, y + rowH, () -> this.openPerson(c.id));
                     int bw = 34;
                     int bx = this.sx + this.sw - bw - 5;
-                    this.fitText(g, c.shown(), this.sx + 27, y + 4, bx - this.sx - 31, -1);
+                    this.fitText(g, Crown.on(c.id, c.shown()), this.sx + 27, y + 4, bx - this.sx - 31, -1);
                     g.textScaled(this.ellipsize("added you", (int)((bx - this.sx - 31) / 0.75F)), this.sx + 27, y + 15, 0.75F, 0xFF9A9AA4);
                     this.button(g, bx, y + 6, bw, 14, "Add", 0xFF2F7CF6, -1, () -> {
                         ThePhoneMod.addContact(c.id);
@@ -1296,7 +1297,7 @@ abstract class ChatScreens extends CallScreens {
                     }
 
                     int tw = this.sw - 27 - (picking ? 6 : 46);
-                    this.fitText(g, c.shown(), this.sx + 27, y + 4, tw, -1);
+                    this.fitText(g, Crown.on(c.id, c.shown()), this.sx + 27, y + 4, tw, -1);
                     String sub = c.presenceText();
                     g.textScaled(this.ellipsize(sub, (int)(tw / 0.75F)), this.sx + 27, y + 15, 0.75F, c.online ? c.presenceColor() : 0xFF9A9AA4);
                     if (!picking) {
@@ -1456,7 +1457,7 @@ abstract class ChatScreens extends CallScreens {
                 }
 
                 String lab = memberName + (id.equals(me) ? " (you)" : "") + (id.equals(grp.owner) ? " - owner" : "");
-                g.text(this.ellipsize(lab, this.sw - 30), this.sx + 25, y + 2, -1);
+                g.text(this.crowned(id, lab, this.sw - 30), this.sx + 25, y + 2, -1);
                 String sub = id.equals(me) ? "" : (c == null ? "Not in your contacts" : c.presenceText());
                 g.textScaled(
                     this.ellipsize(sub, (int)((this.sw - 30) / 0.75F)), this.sx + 25, y + 11, 0.75F, c != null && c.online ? c.presenceColor() : 0xFF9A9AA4
@@ -1483,7 +1484,7 @@ abstract class ChatScreens extends CallScreens {
 
                 for (PhoneData.Contact c : addable) {
                     this.avatar(g, c.id, c.shown(), this.sx + 13, y + 8, 6);
-                    g.text(this.ellipsize(c.shown(), this.sw - 50), this.sx + 24, y + 4, -1);
+                    g.text(this.crowned(c.id, c.shown(), this.sw - 50), this.sx + 24, y + 4, -1);
                     this.iconButton(g, Icons.PLUS, this.sx + this.sw - 12, y + 8, 9, 0xFF2F7CF6, () -> {
                         ThePhoneMod.addToGroup(grp.id, c.id);
                         this.toast("Added " + c.shown());
@@ -1559,7 +1560,7 @@ abstract class ChatScreens extends CallScreens {
 
             int top = this.header(g, "", true);
             this.avatar(g, id, name, this.sx + this.sw / 2, top + 30, 22);
-            this.centered(g, "§l" + this.ellipsize(name, this.sw - 12), this.sx + this.sw / 2, top + 58, -1);
+            this.centered(g, this.crownedBold(id, name, this.sw - 12), this.sx + this.sw / 2, top + 58, -1);
             String status = blocked
                 ? "Blocked"
                 : (c == null ? "Not a contact" : (c.mutual() ? c.presenceText() : (c.state == 2 ? "Added you" : "Request sent")));
@@ -1681,7 +1682,7 @@ abstract class ChatScreens extends CallScreens {
         int bx = this.sx + 6;
         UUID me = Compat.myId();
         this.avatar(g, me, ThePhoneMod.relay.myName, this.sx + 26, y + 18, 18);
-        g.text("§l" + this.ellipsize(ThePhoneMod.relay.myName.isEmpty() ? "You" : ThePhoneMod.relay.myName, this.sw - 56), this.sx + 50, y + 6, -1);
+        g.text(this.crownedBold(me, ThePhoneMod.relay.myName.isEmpty() ? "You" : ThePhoneMod.relay.myName, this.sw - 56), this.sx + 50, y + 6, -1);
         g.textScaled(Avatars.hasCustom() ? "Your picture" : "Your Minecraft face", this.sx + 50, y + 18, 0.75F, 0xFF9A9AA4);
         y += 42;
         this.button(g, bx, y, bw, 14, "Picture from a file...", 0xFF2F7CF6, -1, () -> Wallpaper.pickFile("Pick a profile picture", img -> {

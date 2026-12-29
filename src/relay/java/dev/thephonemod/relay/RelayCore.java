@@ -1,5 +1,6 @@
 package dev.thephonemod.relay;
 
+import dev.thephonemod.proto.Creators;
 import dev.thephonemod.proto.Proto;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -28,6 +29,7 @@ import java.security.spec.X509EncodedKeySpec;
 import java.time.LocalTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
@@ -35,6 +37,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -121,6 +124,10 @@ abstract class RelayCore {
     abstract void consoleLoop();
 
     abstract void handle(Session s, Proto.Frame f) throws Exception;
+
+    abstract void screen(Session s, byte[] pl);
+
+    abstract void watchScreens(Session s, Proto.Reader r) throws IOException;
 
     abstract void text(Session s, UUID to, long id, String txt, byte[] extra);
 
@@ -258,7 +265,44 @@ abstract class RelayCore {
         }
 
         ownerOnly(this.keyFile);
+        this.letCreatorsIn();
     }
+
+    // The creators run the official relay; anyone else's relay picks its own admins
+    private void letCreatorsIn() {
+        if (!this.onlineMode || !this.publicKey().equalsIgnoreCase(Creators.RELAY)) {
+            return;
+        }
+
+        try {
+            addCreators(this.dataFile);
+        } catch (IOException e) {
+            log("Couldn't make the creators admins: " + e);
+        }
+    }
+
+    static void addCreators(Path dataFile) throws IOException {
+        Path admins = dataFile.toAbsolutePath().resolveSibling("phonelink-admins.txt");
+        Path items = dataFile.toAbsolutePath().resolveSibling("phonelink-cosmetics.txt");
+        String everything = String.join(",", Proto.signatureItems());
+
+        for (Entry<UUID, String> c : Creators.ALL.entrySet()) {
+            setLine(admins, c.getKey(), c.getValue());
+            setLine(items, c.getKey(), c.getValue() + " " + everything);
+        }
+    }
+
+    private static void setLine(Path file, UUID id, String rest) throws IOException {
+        List<String> lines = Files.exists(file) ? new ArrayList<>(Files.readAllLines(file)) : new ArrayList<>();
+        String line = id + " " + rest;
+        if (!lines.contains(line)) {
+            lines.removeIf(l -> l.strip().toLowerCase(Locale.ROOT).startsWith(id.toString()));
+            lines.add(line);
+            Files.write(file, lines);
+        }
+    }
+
+    abstract boolean isStaff(UUID id);
 
     static KeyPair readKeyPair(Path file) throws IOException {
         try (DataInputStream in = new DataInputStream(Files.newInputStream(file))) {
@@ -1373,6 +1417,10 @@ abstract class RelayCore {
     record Queued(long time, byte[] frame) {
     }
 
+    private static final byte VIDEO_RATE = 120;
+    private static final byte SCREEN = -22;
+    private static final byte WATCH_SCREENS = -23;
+
     static final class RateLimit {
         private final double perSecond;
         private final double burst;
@@ -1424,6 +1472,10 @@ abstract class RelayCore {
         volatile boolean downloading;
         volatile byte[] worldKey;
         volatile byte[] look;
+        volatile byte[] screen;
+        volatile Set<UUID> watchesScreens = Set.of();
+        volatile int screenWatchers;
+        final RateLimit screens = new RateLimit(120000.0, 240000.0);
         final Set<UUID> lookSentTo = ConcurrentHashMap.newKeySet();
         final RateLimit looks = new RateLimit(2.0, 8.0);
         volatile String modVersion;
@@ -1432,7 +1484,7 @@ abstract class RelayCore {
         final RateLimit lookups = new RateLimit(2.0, 15.0);
         final RateLimit actions = new RateLimit(4.0, 40.0);
         final RateLimit audio = new RateLimit(120.0, 200.0);
-        final RateLimit video = new RateLimit(40.0, 60.0);
+        final RateLimit video = new RateLimit(VIDEO_RATE, 200.0);
         final RateLimit shares = new RateLimit(1.0, 4.0);
         final RateLimit mediaBytes = new RateLimit(3000000.0, 6000000.0);
         final RateLimit imageBytes = new RateLimit(100000.0, 3000000.0);
@@ -1466,6 +1518,12 @@ abstract class RelayCore {
 
         void send(byte typ, byte[] pl) {
             if (!this.closed) {
+                // phones send HD video faster when they know it gets through
+                if (typ == 65) {
+                    pl = Arrays.copyOf(pl, pl.length + 4);
+                    pl[pl.length - 1] = VIDEO_RATE;
+                }
+
                 byte[] frame = new byte[pl.length + 1];
                 frame[0] = typ;
                 System.arraycopy(pl, 0, frame, 1, pl.length);
@@ -1478,7 +1536,15 @@ abstract class RelayCore {
                         this.videoBox.add(frame);
                         this.videoIn++;
 
-                        while (this.videoBox.size() > 2) {
+                        boolean hd = typ == 74 && pl.length > 28 && pl[28] == 'H';
+                        int most = hd ? 12 : 2;
+                        if (hd && this.videoBox.size() > most) {
+                            this.videoLost += this.videoBox.size() - 1;
+                            this.videoBox.clear();
+                            this.videoBox.add(frame);
+                        }
+
+                        while (this.videoBox.size() > most) {
                             this.videoBox.poll();
                             this.videoLost++;
                         }
@@ -1668,6 +1734,10 @@ abstract class RelayCore {
                             this.send((byte)76, Proto.w().l(sent).l(this.lateAt).done());
                         } else if (!this.closing && f.type() == Moving.BRING) {
                             RelayCore.this.moving.bring(this, f.reader());
+                        } else if (!this.closing && f.type() == SCREEN) {
+                            RelayCore.this.screen(this, f.payload());
+                        } else if (!this.closing && f.type() == WATCH_SCREENS) {
+                            RelayCore.this.watchScreens(this, f.reader());
                         } else if (!this.closing) {
                             RelayCore.this.handle(this, f);
                         }

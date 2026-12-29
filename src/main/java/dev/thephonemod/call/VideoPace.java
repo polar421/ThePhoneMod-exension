@@ -4,11 +4,15 @@ import dev.thephonemod.Config;
 import dev.thephonemod.ThePhoneMod;
 
 public final class VideoPace {
-    private static final double[] MOST = {220_000, 400_000, 700_000, 1_250_000};
+    private static final double[] MOST = {220_000, 400_000, 700_000, 1_250_000, 1_250_000};
+    private static final double[] MOST_HD = {180_000, 320_000, 650_000, 1_300_000, 2_300_000};
+    private static final double[] LEAST_HD = {0, 90_000, 200_000, 480_000, 1_250_000};
     private static final double LEAST = 30_000;
     private static final int SMOOTH_FPS = 20;
     private static final int LATE_MS = 220;
 
+    private static boolean hd;
+    private static int hdLevel;
     private static double budget;
     private static double saved;
     private static long savedAt;
@@ -30,12 +34,14 @@ public final class VideoPace {
     }
 
     private static double most() {
-        return MOST[Config.videoQuality.ordinal()];
+        return (hd ? MOST_HD : MOST)[ThePhoneMod.calls.effectiveQuality().ordinal()];
     }
 
     static synchronized void begin() {
+        hd = false;
         long now = System.currentTimeMillis();
-        budget = Math.min(most(), 420_000);
+        hdLevel = Config.VideoQuality.values().length - 1;
+        budget = Math.min(most(), 520_000);
         saved = 0.0;
         savedAt = now;
         lastCut = now;
@@ -75,7 +81,39 @@ public final class VideoPace {
         return saved >= 0.0 && now >= holdUntil;
     }
 
+    public static synchronized boolean open() {
+        hd = true;
+        room();
+        return System.currentTimeMillis() >= holdUntil;
+    }
+
+    public static synchronized long hdBits() {
+        return (long)(Math.min(budget, most()) * 8 * 0.9);
+    }
+
+    public static synchronized int hdFps() {
+        return budget < 60_000 ? 20 : budget < 130_000 ? 30 : 60;
+    }
+
+    public static synchronized Config.VideoQuality hdSize(Config.VideoQuality chosen) {
+        double have = budget <= 0.0 ? 420_000 : budget;
+        while (hdLevel > 0 && have < LEAST_HD[hdLevel]) {
+            hdLevel--;
+        }
+
+        while (hdLevel < LEAST_HD.length - 1 && have > LEAST_HD[hdLevel + 1] * 1.25) {
+            hdLevel++;
+        }
+
+        return Config.VideoQuality.values()[Math.min(hdLevel, chosen.ordinal())];
+    }
+
+    static synchronized void sentHd(int raw) {
+        saved = Math.max(-budget, saved - raw);
+    }
+
     public static synchronized Config.VideoQuality size(Config.VideoQuality chosen) {
+        hd = false;
         level = Math.max(0, Math.min(level, chosen.ordinal()));
         return Config.VideoQuality.values()[level];
     }

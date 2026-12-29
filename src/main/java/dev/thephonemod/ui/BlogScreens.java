@@ -145,7 +145,7 @@ abstract class BlogScreens extends StyleScreens {
 
                     this.avatar(g, p.author(), PhoneData.nick(p.author(), p.name()), this.sx + 11, ly + 3, 3);
                     g.textScaled(
-                        this.ellipsize(PhoneData.nick(p.author(), p.name()), (int)((txtW - 50) / 0.6F)) + "  ·  " + blogDate(p.time()),
+                        this.crowned(p.author(), PhoneData.nick(p.author(), p.name()), (int)((txtW - 50) / 0.6F)) + "  ·  " + blogDate(p.time()),
                         this.sx + 17,
                         ly + 1,
                         0.6F,
@@ -217,7 +217,7 @@ abstract class BlogScreens extends StyleScreens {
 
             y += 2;
             this.avatar(g, by, name, this.sx + 13, y + 6, 6);
-            g.textScaled(this.ellipsize(name, (int)((textW - 20) / 0.75F)), this.sx + 23, y + 1, 0.75F, 0xFFCFCFD6);
+            g.textScaled(this.crowned(by, name, (int)((textW - 20) / 0.75F)), this.sx + 23, y + 1, 0.75F, 0xFFCFCFD6);
             String rawName = p != null ? p.name() : sum.name();
             this.hit(
                 this.sx + 6,
@@ -366,7 +366,7 @@ abstract class BlogScreens extends StyleScreens {
                 this.avatar(g, c.author(), name, cx + 6, y + 5, 3);
                 String when = "  ·  " + blogDate(c.time());
                 int nameRoom = (int)((cw - 30) / 0.6F) - this.font().width(when);
-                g.textScaled(this.ellipsize(name, nameRoom) + when, cx + 12, y + 3, 0.6F, 0xFF9A9AA4);
+                g.textScaled(this.crowned(c.author(), name, nameRoom) + when, cx + 12, y + 3, 0.6F, 0xFF9A9AA4);
                 int ly = y + 10;
 
                 for (String l : lns) {
@@ -382,13 +382,13 @@ abstract class BlogScreens extends StyleScreens {
                 }
 
                 if (!c.author().equals(me)) {
-                    int fx = this.sx + this.sw - (myPost ? 30 : 16);
+                    int fx = this.sx + this.sw - (myPost || Admin.admin ? 30 : 16);
                     Icons.centered(g, Icons.FLAG, fx + 4, y + 5, 6.0F, 0xFF5E5E68);
                     Blog.Comment rc = c;
                     this.hit(fx - 1, y, fx + 9, y + 10, () -> this.openReport(4, rc.id(), rc.author(), rc.name(), rc.text()));
                 }
 
-                if (myPost || c.author().equals(me)) {
+                if (myPost || c.author().equals(me) || Admin.admin) {
                     long id = c.id();
                     long post = p.id();
                     boolean sure = this.confirmDeleteComment == id;

@@ -8,7 +8,12 @@ import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuSampler;
 import dev.thephonemod.mixin.GameRendererAccessor;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import dev.thephonemod.mixin.RenderPipelinesAccessor;
+import net.minecraft.resources.Identifier;
+import dev.thephonemod.mixin.RenderTargetAccessor;
 import dev.thephonemod.ui.Gfx;
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.List;
 import java.util.function.Consumer;
@@ -25,7 +30,18 @@ import net.minecraft.client.renderer.fog.FogRenderer.FogMode;
 public final class Gpu {
     static final int SHADER_SCREEN = 1;
 
+    private static RenderPipeline camera;
+
     private Gpu() {
+    }
+
+    static RenderPipeline camera() {
+        if (camera == null) {
+            Identifier id = Identifier.fromNamespaceAndPath("thephonemod", "core/camera");
+            camera = RenderPipeline.builder(RenderPipelinesAccessor.thephonemod$textured()).withLocation(id).withFragmentShader(id).build();
+        }
+
+        return camera;
     }
 
     static TextureTarget target(String label, int w, int h) {
@@ -72,8 +88,40 @@ public final class Gpu {
         return 4L * from.width * from.height + bytes;
     }
 
+    public static boolean ownSize() {
+        return true;
+    }
+
+    static void copy(RenderTarget from, RenderTarget to) {
+        RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(from.getColorTexture(), to.getColorTexture(), 0, 0, 0, 0, 0, to.width, to.height);
+    }
+
+    static void swap(RenderTarget a, RenderTarget b) {
+        RenderTargetAccessor one = (RenderTargetAccessor)a;
+        RenderTargetAccessor two = (RenderTargetAccessor)b;
+        var color = a.getColorTexture();
+        var colorView = a.getColorTextureView();
+        var depth = a.getDepthTexture();
+        var depthView = a.getDepthTextureView();
+        int w = a.width;
+        int h = a.height;
+        one.thephonemod$setColor(b.getColorTexture());
+        one.thephonemod$setColorView(b.getColorTextureView());
+        one.thephonemod$setDepth(b.getDepthTexture());
+        one.thephonemod$setDepthView(b.getDepthTextureView());
+        a.width = b.width;
+        a.height = b.height;
+        two.thephonemod$setColor(color);
+        two.thephonemod$setColorView(colorView);
+        two.thephonemod$setDepth(depth);
+        two.thephonemod$setDepthView(depthView);
+        b.width = w;
+        b.height = h;
+    }
+
     public static final class Pixels {
         private final GpuBuffer buffer;
+        private AutoCloseable mapped;
 
         public Pixels(String lab, long buf) {
             this.buffer = RenderSystem.getDevice().createBuffer(() -> lab, GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, buf);
@@ -95,6 +143,17 @@ public final class Gpu {
             RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(from.getColorTexture(), this.buffer, offset, then, 0, x, y, w, h);
         }
 
+        public ByteBuffer open(long bytes) {
+            var view = RenderSystem.getDevice().createCommandEncoder().mapBuffer(this.buffer.slice(0L, bytes), true, false);
+            this.mapped = view;
+            return view.data();
+        }
+
+        public void done() {
+            unmap(this.mapped);
+            this.mapped = null;
+        }
+
         public int[] read(int count) {
             int[] px = new int[count];
 
@@ -103,6 +162,16 @@ public final class Gpu {
             }
 
             return px;
+        }
+    }
+
+    private static void unmap(AutoCloseable view) {
+        if (view != null) {
+            try {
+                view.close();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 package dev.thephonemod.compat;
 
+import dev.thephonemod.media.RenderQuirks;
 import dev.thephonemod.ui.Gfx;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -31,7 +32,11 @@ final class GfxImpl implements Gfx {
 
     @Override
     public void text(String s, int x, int y, int argb) {
-        this.g.drawString(PhoneFonts.get(), s, x, y, argb, PhoneFonts.shadow());
+        if (Codes.in(s)) {
+            this.g.drawString(PhoneFonts.get(), Codes.read(s), x, y, argb, PhoneFonts.shadow());
+        } else {
+            this.g.drawString(PhoneFonts.get(), s, x, y, argb, PhoneFonts.shadow());
+        }
     }
 
     @Override
@@ -39,7 +44,7 @@ final class GfxImpl implements Gfx {
         this.g.pose().pushMatrix();
         this.g.pose().translate(x, y);
         this.g.pose().scale(scale, scale);
-        this.g.drawString(PhoneFonts.get(), s, 0, 0, argb, PhoneFonts.shadow());
+        this.text(s, 0, 0, argb);
         this.g.pose().popMatrix();
     }
 
@@ -50,6 +55,16 @@ final class GfxImpl implements Gfx {
         this.g.pose().translate(x, y);
         this.g.pose().scale((float)w / rw, (float)h / rh);
         this.g.blit(RenderPipelines.GUI_TEXTURED, tex, 0, 0, u, v, rw, rh, texW, texH);
+        this.g.pose().popMatrix();
+    }
+
+    @Override
+    public void camera(Object texId, int x, int y, int w, int h, int u, int v, int rw, int rh, int texW, int texH) {
+        boolean up = RenderQuirks.bottomRowFirst();
+        this.g.pose().pushMatrix();
+        this.g.pose().translate(x, y);
+        this.g.pose().scale((float)w / rw, (float)h / rh);
+        this.g.blit(Gpu.camera(), (Identifier)texId, 0, 0, u, up ? texH - v : v, rw, rh, rw, up ? -rh : rh, texW, texH);
         this.g.pose().popMatrix();
     }
 
@@ -83,7 +98,21 @@ final class GfxImpl implements Gfx {
 
     @Override
     public void scissor(int x1, int y1, int x2, int y2) {
-        this.g.enableScissor(x1, y1, x2, y2);
+        var m = this.g.pose();
+        if (Math.abs(m.m01()) <= Math.abs(m.m00())) {
+            this.g.enableScissor(x1, y1, x2, y2);
+            return;
+        }
+
+        // vanilla only clips upright boxes
+        float ax = m.m00() * x1 + m.m10() * y1 + m.m20();
+        float ay = m.m01() * x1 + m.m11() * y1 + m.m21();
+        float bx = m.m00() * x2 + m.m10() * y2 + m.m20();
+        float by = m.m01() * x2 + m.m11() * y2 + m.m21();
+        m.pushMatrix();
+        m.identity();
+        this.g.enableScissor(Math.round(Math.min(ax, bx)), Math.round(Math.min(ay, by)), Math.round(Math.max(ax, bx)), Math.round(Math.max(ay, by)));
+        m.popMatrix();
     }
 
     @Override

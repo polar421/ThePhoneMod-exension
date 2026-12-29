@@ -113,6 +113,11 @@ abstract class LockScreens extends TubeScreens {
         return this.locked && this.lift.value() <= 0.0F;
     }
 
+    @Override
+    public boolean canTurn() {
+        return super.canTurn() && !this.lockShowing();
+    }
+
     boolean lockShowing() {
         return this.locked || this.lift.target() == 1.0F && this.lift.value() < 0.99F;
     }

@@ -1140,6 +1140,8 @@ abstract class RelayActivities extends RelaySocial {
     }
 
     private static final byte CALL_LINK = -81;
+    private static final byte SCREEN_WATCHERS = -83;
+    private static final byte SCREEN = -84;
     private boolean lettingGo;
 
     private static boolean knowsLink(RelayCore.Session s) {
@@ -1212,6 +1214,7 @@ abstract class RelayActivities extends RelaySocial {
                     }
 
                     s.worldKey = null;
+                    this.stopWatching(s);
                     this.lookGone(s);
                     this.forgetLooksTo(s.id);
                     log(s.name + " disconnected" + (kept ? " (keeping their calls and game rooms for 75 s)" : ""));
@@ -1245,6 +1248,8 @@ abstract class RelayActivities extends RelaySocial {
             }
 
             s.worldKey = key;
+            this.stopWatching(s);
+            this.countWatchers(s);
             if (key != null) {
                 for (RelayCore.Session o : this.sameWorld(s, key)) {
                     byte[] l = o.look;
@@ -1271,6 +1276,86 @@ abstract class RelayActivities extends RelaySocial {
                     s.lookSentTo.add(o.id);
                     o.send((byte)-73, out);
                 }
+            }
+        }
+    }
+
+    // phone screens of players nearby
+    @Override
+    void screen(RelayCore.Session s, byte[] pl) {
+        if (pl.length == 0 || pl.length > 48000 || !s.screens.take(pl.length)) {
+            return;
+        }
+
+        s.screen = pl;
+        byte[] key = s.worldKey;
+        if (key != null && s.screenWatchers > 0) {
+            byte[] out = screenFrom(s.id, pl);
+            for (RelayCore.Session o : this.sameWorld(s, key)) {
+                if (o.watchesScreens.contains(s.id) && (pl.length < 10 || o.outboxBytes.get() < 150000L)) {
+                    o.send(SCREEN, out);
+                }
+            }
+        }
+    }
+
+    private static byte[] screenFrom(UUID who, byte[] pl) {
+        return Proto.w().u(who).b(pl).done();
+    }
+
+    @Override
+    void watchScreens(RelayCore.Session s, Proto.Reader r) throws IOException {
+        int n = r.i();
+        if (n < 0 || n > 8 || !s.actions.take(1.0)) {
+            return;
+        }
+
+        Set<UUID> now = new HashSet<>();
+        for (int i = 0; i < n; i++) {
+            now.add(r.u());
+        }
+
+        Set<UUID> was = s.watchesScreens;
+        s.watchesScreens = now;
+        byte[] key = s.worldKey;
+        for (RelayCore.Session o : this.sameWorld(s, key)) {
+            boolean sees = now.contains(o.id);
+            if (sees != was.contains(o.id)) {
+                this.countWatchers(o);
+                byte[] last = o.screen;
+                if (sees && last != null) {
+                    s.send(SCREEN, screenFrom(o.id, last));
+                }
+            }
+        }
+    }
+
+    private void countWatchers(RelayCore.Session s) {
+        int n = 0;
+        for (RelayCore.Session o : this.sameWorld(s, s.worldKey)) {
+            if (o.watchesScreens.contains(s.id)) {
+                n++;
+            }
+        }
+
+        if (n != s.screenWatchers) {
+            s.screenWatchers = n;
+            if (n == 0) {
+                s.screen = null;
+            }
+
+            s.send(SCREEN_WATCHERS, Proto.w().i(n).done());
+        }
+    }
+
+    private void stopWatching(RelayCore.Session s) {
+        Set<UUID> was = s.watchesScreens;
+        s.watchesScreens = Set.of();
+        s.screen = null;
+        for (UUID u : was) {
+            RelayCore.Session o = this.online.get(u);
+            if (o != null) {
+                this.countWatchers(o);
             }
         }
     }
@@ -1303,6 +1388,11 @@ abstract class RelayActivities extends RelaySocial {
 
         if (sb != null && sb.lookSentTo.remove(a)) {
             this.sendTo(a, (byte)-73, Proto.w().u(b).b(new byte[0]).done());
+        }
+
+        if (sa != null && sb != null) {
+            this.countWatchers(sa);
+            this.countWatchers(sb);
         }
 
         for (Room r : List.copyOf(this.rooms.values())) {

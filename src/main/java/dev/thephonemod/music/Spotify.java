@@ -37,6 +37,7 @@ public final class Spotify {
     private static final String REAL_API = "https://api.spotify.com/v1/";
     private static final String API = "https://api.spotify.com/v1/";
     public static final int MAX_SET = 20;
+    private static final String NOT_INVITED = "Spotify hasn't let your account use The Phone Mod yet. YouTube and SoundCloud work without it";
     public static String nowUri = "";
     public static String nowImage = "";
     public static String myId = "";
@@ -471,12 +472,17 @@ public final class Spotify {
         }
     }
 
+    // Spotify answers 403 with plain text when an account isn't on the app's list
+    private static boolean notInvited(Web.Reply r) {
+        return r.status() == 403 && r.body().contains("registered");
+    }
+
     private static void api(String method, String pth, String json, Consumer<Web.Reply> done) {
         token(t -> {
             if (t.isEmpty()) {
                 done.accept(new Web.Reply(0, "Not connected to Spotify"));
             } else {
-                Web.request(method, API + pth, json, Map.of("Authorization", "Bearer " + t), done);
+                Web.request(method, API + pth, json, Map.of("Authorization", "Bearer " + t), r -> done.accept(notInvited(r) ? new Web.Reply(0, NOT_INVITED) : r));
             }
         });
     }
@@ -705,7 +711,7 @@ public final class Spotify {
         searchError = "";
         results.clear();
         String t = TYPES[searchType];
-        api("GET", "search?type=" + t + "&limit=20&q=" + Web.enc(q), "", r -> {
+        api("GET", "search?type=" + t + "&limit=10&q=" + Web.enc(q), "", r -> {
             if (id == ask) {
                 searching = false;
                 results.clear();

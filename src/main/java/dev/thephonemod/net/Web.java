@@ -132,16 +132,26 @@ public final class Web {
                 JsonObject j = this.json();
                 JsonElement e = j.get("error");
                 if (e != null && e.isJsonObject()) {
-                    return Web.str(e.getAsJsonObject(), "message", "error " + this.status);
+                    return Web.str(e.getAsJsonObject(), "message", this.plain()).replaceAll("<[^>]*>", "");
                 } else {
                     String desc = Web.str(j, "error_description", Web.str(j, "message", ""));
                     if (!desc.isEmpty()) {
                         return desc;
                     } else {
-                        return e != null && e.isJsonPrimitive() ? e.getAsString() : "error " + this.status;
+                        return e != null && e.isJsonPrimitive() ? e.getAsString() : this.plain();
                     }
                 }
             }
+        }
+
+        private String plain() {
+            return switch (this.status) {
+                case 401 -> "Sign in again";
+                case 403 -> "This account isn't allowed to do that";
+                case 404 -> "That couldn't be found";
+                case 429 -> "Too many requests, try again in a minute";
+                default -> this.status >= 500 ? "The service has problems right now, try again later" : "Something went wrong (" + this.status + ")";
+            };
         }
     }
 }

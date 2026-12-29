@@ -96,5 +96,12 @@ public final class PhoneFonts {
         ) {
             return super.drawInBatch(this.styled(s), x, y, color, shadow, m, to, mode, background, light, rtl);
         }
+
+        @Override
+        public int drawInBatch(
+            FormattedCharSequence s, float x, float y, int color, boolean shadow, Matrix4f m, MultiBufferSource to, DisplayMode mode, int background, int light
+        ) {
+            return super.drawInBatch(this.styled(s), x, y, color, shadow, m, to, mode, background, light);
+        }
     }
 }

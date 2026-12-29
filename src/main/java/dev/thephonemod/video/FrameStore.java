@@ -5,6 +5,11 @@ import java.awt.image.DataBufferByte;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -38,6 +43,8 @@ public final class FrameStore extends AbstractList<int[]> {
     public final int h;
     private final boolean raw;
     private final List<Object> items = new ArrayList<>();
+    private final FileChannel file;
+    private long end;
     private final Map<Integer, int[]> cache = new LinkedHashMap<Integer, int[]>(16, 0.75F, true) {
         @Override
         protected boolean removeEldestEntry(Entry<Integer, int[]> e) {
@@ -53,10 +60,71 @@ public final class FrameStore extends AbstractList<int[]> {
         return t;
     });
 
+    private record Spot(long at, int length) {
+    }
+
     public FrameStore(int w, int h) {
+        this(w, h, null);
+    }
+
+    private FrameStore(int w, int h, FileChannel file) {
         this.w = w;
         this.h = h;
-        this.raw = w * h <= 36864;
+        this.raw = file == null && w * h <= 36864;
+        this.file = file;
+    }
+
+    // Long recordings keep their pictures on disk, a few minutes would fill the memory
+    public static FrameStore onDisk(int w, int h, Path file) {
+        try {
+            Files.createDirectories(file.getParent());
+            return new FrameStore(
+                w, h, FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.READ, StandardOpenOption.WRITE)
+            );
+        } catch (IOException e) {
+            return new FrameStore(w, h);
+        }
+    }
+
+    private Object keep(byte[] jpeg) {
+        if (this.file == null) {
+            return jpeg;
+        }
+
+        try {
+            ByteBuffer b = ByteBuffer.wrap(jpeg);
+            long at = this.end;
+            while (b.hasRemaining()) {
+                this.end += this.file.write(b, this.end);
+            }
+
+            return new Spot(at, jpeg.length);
+        } catch (IOException e) {
+            return jpeg;
+        }
+    }
+
+    private byte[] jpeg(Object item) {
+        if (!(item instanceof Spot s)) {
+            return (byte[])item;
+        }
+
+        try {
+            ByteBuffer b = ByteBuffer.allocate(s.length);
+            while (b.hasRemaining()) {
+                if (this.file.read(b, s.at + b.position()) < 0) {
+                    throw new IOException("the recording is cut off");
+                }
+            }
+
+            return b.array();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    public boolean onDisk() {
+        return this.file != null;
     }
 
     @Override
@@ -71,7 +139,7 @@ public final class FrameStore extends AbstractList<int[]> {
 
         Object item = this.raw ? px : encode(px, this.w, this.h);
         synchronized (this) {
-            this.items.add(item);
+            this.items.add(this.raw ? item : this.keep((byte[])item));
             this.bytes = this.bytes + (this.raw ? px.length * 4L : ((byte[])item).length);
             return true;
         }
@@ -139,7 +207,7 @@ public final class FrameStore extends AbstractList<int[]> {
             }
         }
 
-        int[] px = decode((byte[])item, this.w, this.h);
+        int[] px = decode(this.jpeg(item), this.w, this.h);
         synchronized (this) {
             this.cache.put(i, px);
             return px;
@@ -197,7 +265,7 @@ public final class FrameStore extends AbstractList<int[]> {
 
             @Override
             public int[] read(int i) {
-                byte[] jpeg = (byte[])FrameStore.this.item(i);
+                byte[] jpeg = FrameStore.this.jpeg(FrameStore.this.item(i));
                 if (!this.slow) {
                     try {
                         if (this.reader == null) {

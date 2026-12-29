@@ -80,7 +80,7 @@ abstract class AdminScreens extends PartyScreens {
             this.smallButton(g, this.sx + 5, y, this.sw - 10, 14, "Reports", 0xFF3A2E1A, 0xFFE8A33D, this::openReports);
             y += 17;
             String[][] quick = new String[][]{
-                {"Online", "list"}, {"Live", "live"}, {"Stats", "stats"}, {"Blog", "blog"}, {"Mine", "mine"}, {"Bans", "blocks"}, {"Help", "help"}
+                {"Online", "list"}, {"Live", "live"}, {"Stats", "stats"}, {"Blog", "blog"}, {"Mine", "mine"}, {"Removed", "blocks"}, {"Help", "help"}
             };
             if (!Admin.moderator) {
                 quick = Arrays.copyOf(quick, quick.length + 1);
@@ -106,13 +106,13 @@ abstract class AdminScreens extends PartyScreens {
 
             y += (quick.length + cols - 1) / cols * 15 + 2;
             String[][] fill = Admin.moderator
-                ? new String[][]{{"Ban", "block name "}, {"Unban", "unblock name "}, {"Remove post", "blog delete "}, {"Remove video", "mine delete "}}
+                ? new String[][]{{"Remove", "block name "}, {"Let back in", "unblock name "}, {"Delete post", "blog delete "}, {"Delete video", "mine delete "}}
                 : new String[][]{
                     {"Announce", "announce "},
-                    {"Ban", "block name "},
-                    {"Unban", "unblock name "},
-                    {"Remove post", "blog delete "},
-                    {"Remove video", "mine delete "},
+                    {"Remove", "block name "},
+                    {"Let back in", "unblock name "},
+                    {"Delete post", "blog delete "},
+                    {"Delete video", "mine delete "},
                     {"Add mod", "mod add "},
                     {"Remove mod", "mod remove "}
                 };
@@ -350,14 +350,14 @@ abstract class AdminScreens extends PartyScreens {
                             String who = r.about();
                             buttons.add(
                                 new Object[]{
-                                    "Ban",
+                                    "Remove player",
                                     0xFF3A2328,
                                     0xFFFF6961,
                                     (Runnable)() -> this.openPopup(
-                                        "Ban " + who + "?",
+                                        "Remove " + who + " from The Phone Mod?",
                                         List.of(
                                             new PhoneUiBase.PopItem(
-                                                "Ban and delete their posts and videos", 0xFFFF3B30, () -> this.reportAction("block name " + who, "Banned " + who)
+                                                "Remove, wipe posts", 0xFFFF3B30, () -> this.reportAction("block name " + who, "Removed " + who)
                                             )
                                         )
                                     )

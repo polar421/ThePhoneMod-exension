@@ -14,13 +14,28 @@ Needs JDK 25. `gradlew :26.3:build`, or `gradlew release` for all versions and t
 ## Downloads
 | Your Minecraft | File |
 |---|---|
-| 26.3 | `the-phone-mod-1.2.6+26.3.jar` |
-| 26.2 | `the-phone-mod-1.2.6+26.2.jar` |
-| 1.21.11 | `the-phone-mod-1.2.6+1.21.11.jar` |
-| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.2.6+1.21.1-neoforge.jar` |
+| 26.3 | `the-phone-mod-1.3.0+26.3.jar` |
+| 26.2 | `the-phone-mod-1.3.0+26.2.jar` |
+| 1.21.11 | `the-phone-mod-1.3.0+1.21.11.jar` |
+| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.3.0+1.21.1-neoforge.jar` |
 
 Players on different versions can text, call and FaceTime each other, as long as they use the same relay.
 Joining a friend's server from Share still needs the same Minecraft version, like always in Minecraft.
+
+## Changes in 1.3.0
+- New versions of the games, with new graphics and sounds
+- FaceTime and recordings in up to 4K. How sharp and smooth it gets depends on your graphics card and connection, and both
+  players need 1.3.0. Pick the quality in Settings
+- Recordings can be 10 minutes long and are saved as MP4. Mine and messages take the first 60 seconds
+- Bet your phone coins on your own games. Coins only, nothing real, and there's a limit on what you can win in a day
+- Turn the phone sideways inside apps and websites with R. Home and the lock screen stay upright
+- See what's on the phone of players near you. Messages, notes, calls, settings, sign-ins and anything being typed are never
+  shown. Both sides can be turned off in Settings
+- The phone in another player's hand is bigger
+- The selfie camera shows more of what's around you, and the distance can be changed
+- The creators have a gold name with a crown, and can delete posts and remove players from The Phone Mod
+- Some clients showed a wrong first letter in titles, that's fixed
+- Relay 1.1.4 is needed for screens nearby and 60 fps calls
 
 ## Changes in 1.2.6
 - The phone connects by itself when the game starts. Before, it asked for your account too early and then waited 2 minutes
@@ -70,6 +85,10 @@ Joining a friend's server from Share still needs the same Minecraft version, lik
 - New setting: Phone in hand > Hand on phone (Fades, See-through, Solid, Hidden)
 - Default relay is now `ash-4.vipservers.host:25584`, phones on the old one move over by themselves
 
+## Video
+The first time you use the camera or FaceTime, the phone downloads FFmpeg (LGPL, the bytedeco build on Maven Central, about
+33 MB on Windows) into `the-phone-mod-video` in your Minecraft folder. Until it's there, video works in the old quality.
+
 ## Install
 1. Close Minecraft.
 2. In your profile's `mods` folder, take out `phonelink-*.jar`, `pixelphone-*.jar` and any older `the-phone-mod-*.jar`.
@@ -82,7 +101,7 @@ In the same profile your PhoneLink data is there from the first start. It is cop
 Sign-ins (Google, Spotify and so on) are not brought over from another profile or launcher.
 
 ## Relay on a Paper server
-This is how it runs on Budget Creeper. `ThePhoneModRelay-Paper-1.1.3.jar` goes in the server's `plugins` folder. It needs a
+This is how it runs on Budget Creeper. `ThePhoneModRelay-Paper-1.1.4.jar` goes in the server's `plugins` folder. It needs a
 free port of its own, set in `plugins/ThePhoneModRelay/config.yml`; phones use `the server's address:that port`.
 - The first start takes over what `plugins/PixelPhoneRelay` holds: names, contacts, blocks, groups, coins, notes, places
   and posts. That folder is only read. Take PixelPhone's relay plugin out, or rename it to `.jar.disabled`.
@@ -93,6 +112,9 @@ free port of its own, set in `plugins/ThePhoneModRelay/config.yml`; phones use `
 - `phonerelay status` in the console shows whether it's running, `phonerelay players` who is registered.
 - Keep `plugins/ThePhoneModRelay/phonelink-relay.key` private and keep a copy of it. The key is how phones know it's really
   your relay, and it's built into the mod: if it's lost, everyone needs a new version of the mod.
+
+- On the official relay kagaries, nickklips and reking are always admins. On any other relay the owner picks them with
+  `phonerelay admin add <player>`.
 
 ## Standalone relay
 `the-phone-mod-relay.jar` is the same relay without a Minecraft server. It needs Java 17 or newer and serves all three
@@ -105,7 +127,7 @@ Minecraft versions. To take the place of a PhoneLink relay:
 PhoneLink players can keep using it alongside The Phone Mod players.
 
 ## Releasing an update
-1. Raise `mod_version` in `gradle.properties`, for example to `1.2.7`. The Minecraft version is added by itself.
+1. Raise `mod_version` in `gradle.properties`, for example to `1.3.1`. The Minecraft version is added by itself.
 2. Build and sign every version with the private release key, which isn't in this repository:
    `gradlew release "-Pkey=C:/path/to/the-phone-mod-release.key"`
 3. Copy the `.jar` files from `release/updates`, each with its `.sig`, to `plugins/ThePhoneModRelay/updates` on the server.

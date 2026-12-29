@@ -17,6 +17,7 @@ import net.minecraft.client.Minecraft;
 public final class Keys {
     private static final List<Bind> BINDS = new ArrayList<>();
     public static KeyMapping photo;
+    private static KeyMapping rotate;
 
     private Keys() {
     }
@@ -44,6 +45,7 @@ public final class Keys {
         add("open_mitch", none, () -> open("MITCH"));
         add("open_clock", none, () -> open("CLOCK"));
         add("inspect", 12, HandPhone::inspect);
+        rotate = add("rotate", 21, Keys::rotate);
     }
 
     public static void pressed(InputConstants.Key key) {
@@ -102,7 +104,7 @@ public final class Keys {
         }
 
         for (Bind b : BINDS) {
-            if (Compat.keyMatches(b.key(), key, scancode)) {
+            if (Compat.keyMatches(b.key(), key, scancode) && (b.key() != rotate || ThePhoneMod.ui().canTurn())) {
                 b.action().run();
                 return true;
             }
@@ -133,6 +135,12 @@ public final class Keys {
                     Capture.takePhoto();
                 }
             }
+        }
+    }
+
+    static void rotate() {
+        if (Compat.phoneOpen() || HandPhone.visible()) {
+            ThePhoneMod.ui().rotatePhone();
         }
     }
 

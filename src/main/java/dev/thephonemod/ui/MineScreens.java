@@ -17,6 +17,7 @@ import dev.thephonemod.video.Clip;
 import dev.thephonemod.video.FrameStore;
 import dev.thephonemod.video.Sound;
 import dev.thephonemod.video.SoundPlayer;
+import dev.thephonemod.video.codec.HdVideo;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +29,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 
@@ -190,7 +193,7 @@ abstract class MineScreens extends MusicScreens {
             g.fill(vx, vy + vh - 1, vx + Math.round(vw * pl.progress()), vy + vh, -855638017);
             g.fill(vx, vy + vh - 28, vx + vw, vy + vh - 1, 1711276032);
             String handle = "@" + PhoneData.nick(p.author, p.name);
-            g.textScaled(this.ellipsize(handle, (int)((vw - 26) / 0.65F)), vx + 3, vy + vh - 26, 0.65F, -1);
+            g.textScaled(this.crowned(p.author, handle, (int)((vw - 26) / 0.65F)), vx + 3, vy + vh - 26, 0.65F, -1);
             List<String> cap = this.wrapMax(p.author.equals(Compat.myId()) ? p.caption : clean(p.caption), (int)((vw - 26) / 0.58F), 2);
             int cy = vy + vh - 18;
 
@@ -354,7 +357,7 @@ abstract class MineScreens extends MusicScreens {
                     this.avatar(g, c.author(), c.name(), x + 7 + ix, cy + 4, 3);
                     String nm = PhoneData.nick(c.author(), c.name());
                     g.textScaled(
-                        this.ellipsize(nm, (int)((w - 40 - ix - (canReply ? 20 : 0)) / 0.55F)) + "  " + ago(c.time()), x + 13 + ix, cy + 1, 0.55F, 0xFF9A9AA4
+                        this.crowned(c.author(), nm, (int)((w - 40 - ix - (canReply ? 20 : 0)) / 0.55F)) + "  " + ago(c.time()), x + 13 + ix, cy + 1, 0.55F, 0xFF9A9AA4
                     );
                     int ly = cy + 8;
 
@@ -366,7 +369,7 @@ abstract class MineScreens extends MusicScreens {
                     UUID au = c.author();
                     String an = c.name();
                     long cid = c.id();
-                    boolean canDelete = mineC || p.author.equals(Compat.myId());
+                    boolean canDelete = mineC || Admin.admin || p.author.equals(Compat.myId());
                     this.hit(x + 2 + ix, cy, x + w - 2, cy + ch, () -> {
                         List<PhoneUiBase.PopItem> itms = new ArrayList<>();
                         if (canReply) {
@@ -560,7 +563,7 @@ abstract class MineScreens extends MusicScreens {
             }
 
             if (this.editing.big()) {
-                String tag = this.editing.w + "x" + this.editing.h + " · " + this.editing.fps + " fps";
+                String tag = this.editing.hdSize != null ? this.editing.hdSize : this.editing.w + "x" + this.editing.h + " · " + this.editing.fps + " fps";
                 int tw = Math.round(this.font().width(tag) * 0.5F) + 6;
                 roundRect(g, px + pw - tw - 2, py + 2, tw, 7, 3, -2013265920);
                 g.textScaled(tag, px + pw - tw + 1, py + 3, 0.5F, -855638017);
@@ -597,8 +600,13 @@ abstract class MineScreens extends MusicScreens {
                     this.editStarted = 0L;
                 }
             );
-            float secs = Math.min((float)(this.edit.end() - this.edit.start()) / this.editing.fps / this.edit.speed(), this.editing.spec().maxSeconds());
-            String len = String.format("%.1fs", secs) + (this.editing.big() ? " / " + this.editing.spec().maxSeconds() + "s" : "");
+            float secs = (float)(this.edit.end() - this.edit.start()) / this.editing.fps / this.edit.speed();
+            int most = this.editing.spec().maxSeconds();
+            String len = secs < 60.0F ? String.format("%.1fs", secs) : duration((int)secs);
+            if (secs > most + 0.1F) {
+                len = len + " · posts first " + most + "s";
+            }
+
             y += 12;
             g.textScaled("Trim · " + len, x, y, 0.55F, 0xFF9A9AA4);
             y += 8;
@@ -720,30 +728,39 @@ abstract class MineScreens extends MusicScreens {
         }
     }
 
-    private Sound editedSound() {
-        return this.mineSoundOn && this.editing.sound != null && !this.editing.sound.empty() ? this.editing.soundFor(this.edit) : null;
+    private Sound editedSound(Clip.Edit e) {
+        return this.mineSoundOn && this.editing.sound != null && !this.editing.sound.empty() ? this.editing.soundFor(e) : null;
     }
 
     void saveEditedMp4() {
         Clip r = this.editing.rendered(this.edit);
-        Sound s = this.editedSound();
+        Sound s = this.editedSound(this.edit);
+        short[] pcm = s == null ? null : s.pcm;
         this.mineExporting = "Saving...";
-        ChatVideos.saveMp4(r, s == null ? null : s.pcm, pc -> {
+        IntConsumer progress = pc -> {
             if (!this.mineExporting.isEmpty()) {
                 this.mineExporting = "Saving " + pc + "%";
             }
-        }, f -> {
+        };
+        Consumer<Path> done = f -> {
             this.mineExporting = "";
             this.onVideoSaved(f);
-        }, err -> {
+        };
+        Consumer<String> failed = err -> {
             this.mineExporting = "";
             this.toast(err);
-        });
+        };
+        if (this.editing.hd != null && Files.exists(this.editing.hd) && HdVideo.kit() != null) {
+            ChatVideos.saveHd(this.editing, this.edit, pcm, progress, done, failed);
+        } else {
+            ChatVideos.saveMp4(r, pcm, progress, done, failed);
+        }
     }
 
     void sendEditedVideo() {
-        Clip r = this.editing.rendered(this.edit);
-        Sound s = this.editedSound();
+        Clip.Edit part = this.editing.shortened(this.edit);
+        Clip r = this.editing.rendered(part);
+        Sound s = this.editedSound(part);
         this.prepareAndPick(r, s, PhoneUiBase.App.MINE_EDIT);
     }
 
@@ -784,7 +801,7 @@ abstract class MineScreens extends MusicScreens {
     }
 
     private int[] previewFrame() {
-        int num = (int)Math.max(1.0F, Math.min((this.edit.end() - this.edit.start()) / this.edit.speed(), this.editing.spec().maxFrames()));
+        int num = (int)Math.max(1.0F, Math.min((this.edit.end() - this.edit.start()) / this.edit.speed(), this.editing.longest() * 2));
         long now = System.currentTimeMillis();
         if (this.editStarted == 0L) {
             this.editStarted = now;

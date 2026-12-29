@@ -3,8 +3,11 @@ package dev.thephonemod.ui;
 import dev.thephonemod.Config;
 import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.compat.Compat;
+import dev.thephonemod.compat.PlaySounds;
+import dev.thephonemod.games.Bets;
 import dev.thephonemod.games.Rewards;
 import dev.thephonemod.games.Rhythm;
+import dev.thephonemod.games.hd.KeybeatView;
 import dev.thephonemod.media.SongPlayer;
 import dev.thephonemod.net.RhythmBoard;
 import java.util.Arrays;
@@ -16,7 +19,7 @@ import java.util.Map.Entry;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 
-abstract class RhythmScreens extends CatScreens {
+abstract class RhythmScreens extends AdminScreens {
     static final int RHYTHM_COLOR = 0xFF7B4FE0;
     private static final int[] DIFF_COLORS = new int[]{0xFF7EE0FF, 0xFF7CFC9A, -8090, 0xFFFFC04D, 0xFFFF8A4D, 0xFFFF6B6B, 0xFFE05BFF, 0xFFB388FF};
     private static final Map<String, short[]> SONG_CACHE = new LinkedHashMap<String, short[]>(4, 0.75F, true) {
@@ -33,7 +36,14 @@ abstract class RhythmScreens extends CatScreens {
     private CompletableFuture<short[]> rhythmLoading;
     private final boolean[] laneDown = new boolean[4];
     private final double[] laneFlash = new double[4];
+    private final KeybeatView keybeatView = new KeybeatView();
+    private int laneTouched = -1;
     private boolean rhythmResults;
+    private static final Bets.Offer[] KEYBEAT_BETS = {
+        new Bets.Offer("Clear the next song", 1.3),
+        new Bets.Offer("Clear it with 90% accuracy", 2, Bets.Rule.OVER, 9000),
+        new Bets.Offer("Clear it with 97% accuracy", 4, Bets.Rule.OVER, 9700)
+    };
     private boolean rhythmNewBest;
     private boolean rhythmSent;
     private boolean rhythmStoppedEarly;
@@ -51,6 +61,26 @@ abstract class RhythmScreens extends CatScreens {
 
     private static int offsetMs() {
         return Math.max(-300, Math.min(300, Config.gameInt("keybeat.offset", 0)));
+    }
+
+    @Override
+    Bets.Round round() {
+        if (this.app == PhoneUiBase.App.RHYTHM) {
+            return noFail() ? null : Bets.Round.menu("Keybeat", KEYBEAT_BETS);
+        }
+
+        Rhythm.Play p = this.app == PhoneUiBase.App.RHYTHM_PLAY ? this.rhythmPlay : null;
+        if (p == null) {
+            return super.round();
+        }
+
+        if (p.noFail) {
+            return null;
+        }
+
+        boolean cleared = !p.failed && !this.rhythmStoppedEarly && p.judged() >= p.chart.judgements();
+        Bets.End end = !this.rhythmResults ? null : cleared ? Bets.End.WON : Bets.End.LOST;
+        return Bets.Round.of("Keybeat", p, true, end, (long)(p.accuracy() * 100), KEYBEAT_BETS);
     }
 
     private static boolean noFail() {
@@ -322,8 +352,8 @@ abstract class RhythmScreens extends CatScreens {
             this.drawRhythmResults(g);
         } else {
             Rhythm.Play p = this.rhythmPlay;
-            g.fill(this.sx, this.sy, this.sx + this.sw, this.sy + this.sh, 0xFF0D0B14);
             if (this.rhythmPlayer == null) {
+                g.fill(this.sx, this.sy, this.sx + this.sw, this.sy + this.sh, 0xFF0D0B14);
                 if (this.rhythmLoading == null || !this.rhythmLoading.isDone()) {
                     this.centeredScaled(g, "Composing " + this.rhythmSong.name() + "...", this.sx + this.sw / 2, this.sy + this.sh / 2 - 4, 0.75F, -1);
                     return;
@@ -344,175 +374,63 @@ abstract class RhythmScreens extends CatScreens {
             if (!this.rhythmPlayer.playing() && !p.done()) {
                 this.rhythmStoppedEarly = true;
                 this.finishRhythm();
+                return;
+            }
+
+            double t = this.rhythmNow();
+            this.rhythmClock = t;
+            boolean auto = !Double.isNaN(this.rhythmAutoOffset);
+            if (auto) {
+                this.autoPlay(t);
             } else {
-                double t = this.rhythmNow();
-                this.rhythmClock = t;
-                boolean auto = !Double.isNaN(this.rhythmAutoOffset);
-                if (auto) {
-                    this.autoPlay(t);
-                } else {
-                    for (int l = 0; l < 4; l++) {
-                        boolean down = Compat.keyDown(Config.keybeatKeys[l]);
-                        if (down && !this.laneDown[l]) {
-                            this.lanePress(l);
-                        }
-
-                        if (!down && this.laneDown[l]) {
-                            this.laneDown[l] = false;
-                            p.release(l, t);
-                        }
-                    }
-                }
-
-                p.update(t);
-                int lw = Math.min(22, (this.sw - 44) / 4);
-                int fieldW = lw * 4;
-                int fx = this.sx + (this.sw - fieldW) / 2;
-                int top = this.sy + 27;
-                int hitY = this.sy + this.sh - 30;
-                g.fill(fx - 1, top, fx + fieldW + 1, this.sy + this.sh, 0xFF17141F);
-
-                for (int l = 1; l < 4; l++) {
-                    g.fill(fx + l * lw, top, fx + l * lw + 1, this.sy + this.sh, 587202559);
-                }
-
-                double pxPerSec = 70 + speed() * 22;
-
                 for (int l = 0; l < 4; l++) {
-                    if (this.laneDown[l]) {
-                        g.fill(fx + l * lw + 1, top, fx + (l + 1) * lw, hitY, 446614015);
+                    boolean down = Compat.keyDown(Config.keybeatKeys[l]) || l == this.laneTouched;
+                    if (down && !this.laneDown[l]) {
+                        this.lanePress(l);
+                    }
+
+                    if (!down && this.laneDown[l]) {
+                        this.laneDown[l] = false;
+                        p.release(l, t);
+                    }
+                }
+            }
+
+            p.update(t);
+            String[] keys = new String[4];
+
+            for (int l = 0; l < 4; l++) {
+                keys[l] = laneKeyName(l);
+            }
+
+            this.paint(g, (canvas, dt) -> this.keybeatView.draw(canvas, p, t, (70 + speed() * 22) / 20.0F, this.laneDown, this.laneFlash, keys, dt));
+            this.touch(new StageScreens.Touch() {
+                @Override
+                public void press(float x, float y) {
+                    if (RhythmScreens.this.keybeatView.onExit(x, y)) {
+                        PlaySounds.play("tap");
+                        RhythmScreens.this.goBack();
+                        return;
+                    }
+
+                    int l = RhythmScreens.this.keybeatView.lane(x, y);
+                    if (l >= 0 && !RhythmScreens.this.laneDown[l]) {
+                        RhythmScreens.this.laneTouched = l;
+                        RhythmScreens.this.lanePress(l);
                     }
                 }
 
-                Rhythm.Chart c = this.rhythmChart;
-                g.scissor(fx, top, fx + fieldW, this.sy + this.sh);
-
-                for (int i = 0; i < c.notes(); i++) {
-                    double dt = c.time()[i] - t;
-                    if (dt * pxPerSec > hitY - top + 10) {
-                        break;
-                    }
-
-                    boolean hold = c.end()[i] > c.time()[i];
-                    if (!(c.end()[i] - t < -0.3)) {
-                        int l = c.lane()[i];
-                        int x = fx + l * lw + 1;
-                        int w = lw - 2;
-                        int col = l != 0 && l != 3 ? 0xFF5AB4FF : 0xFFE8F0FF;
-                        boolean held = p.holding[l] == i;
-                        boolean headDone = p.head[i] != 0;
-                        if (hold) {
-                            int y1 = (int)Math.round(hitY - (c.end()[i] - t) * pxPerSec);
-                            int y0 = held ? hitY : (int)Math.round(hitY - dt * pxPerSec);
-                            boolean dead = p.head[i] == 4 || p.tail[i] == 4;
-                            if (p.tail[i] == 0 || dead) {
-                                int body = dead ? 1717592160 : col & 16777215 | (held ? -587202560 : -1728053248);
-                                g.fill(x + w / 4, y1, x + w - w / 4, y0, body);
-                                g.fill(x, y1 - 2, x + w, y1, dead ? 0xFF606060 : col);
-                                if (!headDone || held) {
-                                    g.fill(x, y0 - 3, x + w, y0 + 2, dead ? 0xFF606060 : col);
-                                }
-                            }
-                        } else if (!headDone) {
-                            int y = (int)Math.round(hitY - dt * pxPerSec);
-                            g.fill(x, y - 3, x + w, y + 2, col);
-                            g.fill(x + 1, y - 3, x + w - 1, y - 2, 1728053247);
-                        }
-                    }
+                @Override
+                public void release(float x, float y) {
+                    RhythmScreens.this.laneTouched = -1;
                 }
+            });
+            if (!Minecraft.getInstance().mouseHandler.isLeftPressed()) {
+                this.laneTouched = -1;
+            }
 
-                g.endScissor();
-                g.fill(fx, hitY - 1, fx + fieldW, hitY + 1, -855638017);
-
-                for (int l = 0; l < 4; l++) {
-                    int x = fx + l * lw + 1;
-                    float flash = (float)Math.max(0.0, 1.0 - (t - this.laneFlash[l]) / 0.15);
-                    int keyCol = this.laneDown[l] ? 0xFF9EC9FF : lerpColor(0xFF2A2638, 0xFF6F64A8, flash);
-                    roundRect(g, x, hitY + 4, lw - 2, 14, 3, keyCol);
-                    String kn = laneKeyName(l);
-                    this.centeredScaled(
-                        g,
-                        kn,
-                        x + (lw - 2) / 2,
-                        hitY + 8,
-                        Math.max(0.4F, Math.min(0.7F, (float)(lw - 5) / Math.max(1, this.font().width(kn)))),
-                        this.laneDown[l] ? 0xFF101018 : -1
-                    );
-                    int at = l;
-                    this.hit(x, top, x + lw - 2, this.sy + this.sh, () -> {
-                        if (!this.laneDown[at]) {
-                            this.lanePress(at);
-                        }
-                    });
-                }
-
-                if (!auto && !Minecraft.getInstance().mouseHandler.isLeftPressed()) {
-                    for (int l = 0; l < 4; l++) {
-                        if (this.laneDown[l] && !Compat.keyDown(Config.keybeatKeys[l])) {
-                            this.laneDown[l] = false;
-                            p.release(l, t);
-                        }
-                    }
-                }
-
-                double since = t - p.lastJudgeAt;
-                int midY = hitY - 80;
-                if (since < 0.45 && p.lastJudge != 0) {
-                    int jc = switch (p.lastJudge) {
-                        case 1 -> 0xFF9EF0FF;
-                        case 2 -> 0xFF7CFC9A;
-                        case 3 -> -8090;
-                        default -> 0xFFFF6B6B;
-                    };
-                    float sc = 0.85F + (float)Math.max(0.0, 0.15 - since) * 1.5F;
-                    this.centeredScaled(g, "§l" + Rhythm.JUDGE_NAMES[p.lastJudge], this.sx + this.sw / 2, midY, sc, jc);
-                    if (p.lastJudge == 2 || p.lastJudge == 3) {
-                        this.centeredScaled(g, p.lastOffset < 0.0 ? "early" : "late", this.sx + this.sw / 2, midY + 10, 0.5F, -1426063361);
-                    }
-                }
-
-                if (p.combo >= 2) {
-                    this.centeredScaled(g, "§l" + p.combo, this.sx + this.sw / 2, midY - 18, 1.2F, -285212673);
-                }
-
-                String score = String.format("%,d", p.score());
-                g.textScaled(score, this.sx + this.sw - 6 - this.font().width(score) * 0.7F, this.sy + 15, 0.7F, -1);
-                g.textScaled(String.format("%.2f%%", p.accuracy()), this.sx + 22, this.sy + 16, 0.6F, 0xFF9A9AA4);
-                double len = c.last() + 1.0;
-                g.fill(this.sx, this.sy + 24, this.sx + this.sw, this.sy + 25, 872415231);
-                g.fill(this.sx, this.sy + 24, this.sx + (int)(this.sw * Math.max(0.0, Math.min(1.0, t / len))), this.sy + 25, 0xFF7B4FE0);
-                int hx = fx + fieldW + 4;
-                int hTop = top + 10;
-                int hBottom = hitY;
-                g.fill(hx, hTop, hx + 3, hBottom, 872415231);
-                int hpTop = hBottom - (int)((hBottom - hTop) * p.hp);
-                g.fill(hx, hpTop, hx + 3, hBottom, p.hp > 0.3F ? 0xFF7CFC9A : 0xFFFF6B6B);
-                if (p.noFail) {
-                    this.centeredScaled(g, "NF", hx + 2, hTop - 8, 0.45F, 0xFFFFD54F);
-                }
-
-                double first = c.notes() > 0 ? c.time()[0] : 0.0;
-                if (t < first - 0.3) {
-                    this.centeredScaled(g, this.rhythmSong.name(), this.sx + this.sw / 2, this.sy + this.sh / 2 - 30, 0.8F, -1);
-                    this.centeredScaled(
-                        g,
-                        this.rhythmSong.difficulty() + " · " + this.rhythmSong.bpm() + " BPM",
-                        this.sx + this.sw / 2,
-                        this.sy + this.sh / 2 - 20,
-                        0.6F,
-                        DIFF_COLORS[this.rhythmSong.level() - 1]
-                    );
-                    this.centeredScaled(g, "Get ready: " + (int)Math.ceil(first - t), this.sx + this.sw / 2, this.sy + this.sh / 2 - 8, 0.7F, 0xFF9A9AA4);
-                }
-
-                this.button(g, this.sx + 4, this.sy + 14, 14, 9, "×", -1440077262, -1, this::goBack);
-                if (p.failed) {
-                    this.finishRhythm();
-                } else {
-                    if (p.done() && t > c.last() + 1.2) {
-                        this.finishRhythm();
-                    }
-                }
+            if (p.failed || p.done() && t > this.rhythmChart.last() + 1.2) {
+                this.finishRhythm();
             }
         }
     }

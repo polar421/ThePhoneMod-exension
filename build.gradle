@@ -29,6 +29,10 @@ def browserJar = tasks.register('browserJar', Jar) {
     archiveFileName = 'thephonemod-browser.jar'
     destinationDirectory = layout.buildDirectory.dir('browser')
 }
+def videoJar = tasks.register('videoJar', Jar) {
+    archiveFileName = 'thephonemod-video.jar'
+    destinationDirectory = layout.buildDirectory.dir('video')
+}
 
 allprojects {
     group = rootProject.maven_group
@@ -141,6 +145,7 @@ subprojects {
             into 'META-INF/jars'
         }
         from(browserJar) { into 'META-INF/jars' }
+        from(videoJar) { into 'META-INF/jars' }
         if (v.neoforge) { destinationDirectory = layout.buildDirectory.dir('tmp/plain') }
     }
     if (v.neoforge) {
@@ -162,7 +167,18 @@ sourceSets {
         java.include 'dev/thephonemod/browser/api/**'
         resources.srcDirs = []
     }
+    videoApi {
+        java.srcDirs = ['src/main/java']
+        java.include 'dev/thephonemod/video/codec/VideoKit.java'
+        resources.srcDirs = []
+    }
+    ffmpeg {
+        java.srcDirs = ['src/ffmpeg/java']
+        compileClasspath += videoApi.output
+    }
     relay {
+        java.srcDirs = ['src/relay/java', 'src/main/java']
+        java.include 'dev/thephonemod/relay/**', 'dev/thephonemod/proto/Creators.java'
         compileClasspath = files('libs/relay/relay-base.jar')
     }
     browser {
@@ -181,12 +197,16 @@ repositories {
     maven { name = 'Paper'; url = 'https://repo.papermc.io/repository/maven-public/' }
 }
 dependencies {
+    ffmpegCompileOnly 'org.bytedeco:ffmpeg:8.1.2-1.5.14'
     paperCompileOnly 'io.papermc.paper:paper-api:26.3.build.277-stable'
 }
 jar.enabled = false
 tasks.named('compileBrowserJava') { options.release = 21 }
 tasks.named('compileBrowserApiJava') { options.release = 21 }
+tasks.named('compileVideoApiJava') { options.release = 21 }
+tasks.named('compileFfmpegJava') { options.release = 21 }
 browserJar.configure { from sourceSets.browser.output }
+videoJar.configure { from sourceSets.ffmpeg.output }
 
 tasks.named('compileRelayJava') { options.release = 17 }
 
@@ -197,7 +217,8 @@ tasks.register('relayJar', Jar) {
     destinationDirectory = file('release/relay')
     from sourceSets.relay.output
     from(zipTree('libs/relay/relay-base.jar')) {
-        exclude 'dev/thephonemod/relay/RelayActivities*.class', 'dev/thephonemod/relay/RelayCore*.class', 'META-INF/MANIFEST.MF'
+        exclude 'dev/thephonemod/relay/RelayActivities*.class', 'dev/thephonemod/relay/RelayCore*.class', 'dev/thephonemod/relay/RelaySocial*.class',
+            'dev/thephonemod/relay/RelayExtras*.class', 'META-INF/MANIFEST.MF'
     }
     manifest { attributes 'Main-Class': 'dev.thephonemod.relay.Start' }
 }

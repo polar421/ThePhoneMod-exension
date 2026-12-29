@@ -6,6 +6,7 @@ import dev.thephonemod.Updater;
 import dev.thephonemod.call.CallManager;
 import dev.thephonemod.call.VideoPace;
 import dev.thephonemod.compat.Compat;
+import dev.thephonemod.proto.Creators;
 import dev.thephonemod.proto.Proto;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -45,6 +46,7 @@ public final class RelayClient {
     public volatile String restartReason = "";
     public volatile boolean resumeSupported;
     public volatile int relayHoldSeconds;
+    public volatile int videoRate = 40;
     public volatile int graceExpired;
     public volatile int resumes;
     public volatile long lastReconnectMs = -1L;
@@ -170,6 +172,29 @@ public final class RelayClient {
 
     public void sendVideo(byte[] payload) {
         this.sendVideo((byte)9, payload);
+    }
+
+    public boolean sendHd(byte[] payload) {
+        if (this.out == null || !this.loggedIn) {
+            return true;
+        }
+
+        boolean fits;
+        synchronized (this.writeLock) {
+            fits = this.videoQueue.size() < 8;
+            if (!fits) {
+                this.videoQueue.clear();
+            }
+
+            this.videoQueue.add(typed((byte)9, payload));
+            this.writeLock.notifyAll();
+        }
+
+        if (!fits) {
+            VideoPace.slow();
+        }
+
+        return fits;
     }
 
     public void sendVideo(byte type, byte[] payload) {
@@ -492,8 +517,11 @@ public final class RelayClient {
                     }
 
                     if (f.type() == 65) {
-                        this.myName = f.reader().s();
+                        Proto.Reader me = f.reader();
+                        this.myName = me.s();
+                        this.videoRate = me.more() ? me.i() : 40;
                         this.loggedIn = true;
+                        this.setRemoved(false);
                         this.refusedWait = 0;
                         this.status = Status.ONLINE;
                         this.statusText = "Connected";
@@ -517,6 +545,7 @@ public final class RelayClient {
                         String msg = f.reader().s();
                         if (msg.startsWith("Signed in from another client") || msg.startsWith("You can't use this relay")) {
                             this.turnedAway = true;
+                            this.setRemoved(msg.startsWith("You can't use this relay"));
                         }
                     } else if (f.type() == 66 && !this.loggedIn) {
                         String msg = f.reader().s();
@@ -524,6 +553,7 @@ public final class RelayClient {
                             throw new IOException(msg);
                         }
 
+                        this.setRemoved(msg.startsWith("You can't use this relay"));
                         throw new Refused(msg);
                     }
 
@@ -575,6 +605,15 @@ public final class RelayClient {
     static final class NewRelay extends IdentityChanged {
         NewRelay() {
             super("New relay: check its key in Settings before connecting");
+        }
+    }
+
+    // Only the official relay can take the phone away
+    private void setRemoved(boolean out) {
+        boolean official = this.relayFingerprint.equals(Proto.Secure.fingerprint(Proto.Secure.unhex(Creators.RELAY)));
+        if (Config.removed != out && (official || !out)) {
+            Config.removed = out;
+            Minecraft.getInstance().execute(Config::save);
         }
     }
 

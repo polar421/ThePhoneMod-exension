@@ -2,10 +2,17 @@ package dev.thephonemod.ui;
 
 import dev.thephonemod.Config;
 import dev.thephonemod.ThePhoneMod;
+import dev.thephonemod.compat.PlaySounds;
+import dev.thephonemod.games.Bets;
 import dev.thephonemod.games.CardBattle;
 import dev.thephonemod.games.Cards;
 import dev.thephonemod.games.CardsOnline;
 import dev.thephonemod.games.Rewards;
+import dev.thephonemod.games.hd.BattleView;
+import dev.thephonemod.games.hd.Canvas;
+import dev.thephonemod.games.hd.Stage;
+import dev.thephonemod.games.hd.Troops;
+import dev.thephonemod.games.hd.Ui;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,8 +20,6 @@ import java.util.Random;
 
 abstract class CardScreens extends RhythmScreens {
     static final int CARDS_COLOR = 0xFF2E7DA8;
-    private static final int YOU_COLOR = 0xFF4FA3FF;
-    private static final int BOT_COLOR = 0xFFFF5A5A;
     private static final String[] SKILLS = new String[]{"Easy", "Normal", "Hard"};
     private static final int[][] REWARD = new int[][]{{15, 30, 50}, {8, 8, 8}, {3, 3, 3}};
     public CardBattle battle;
@@ -22,11 +27,8 @@ abstract class CardScreens extends RhythmScreens {
     public boolean battleOnline;
     private int rewardedMatch;
     private long resignTapAt;
-    private int fieldX;
-    private int fieldY;
-    private float fieldTs;
-    private boolean fieldFlip;
-    private int battleSlot = -1;
+    private final BattleView battleView = new BattleView();
+    private Canvas battleCanvas;
     private long battleLast;
     private float battleAcc;
     private boolean battleRewarded;
@@ -37,39 +39,10 @@ abstract class CardScreens extends RhythmScreens {
     private String cardInfo;
     private final Random packRandom = new Random();
 
-    static void cardArt(Gfx g, Cards.Card c, int x, int y, int sz) {
-        String[] art = c.art();
-        int[] pal = c.palette();
-        if (!SpriteCache.draw(g, "card_" + c.id(), 8, 8, x, y, sz, sz, 0L, (pxx, pyx) -> {
-            char chx = art[pyx].charAt(pxx);
-            int kx = chx - 'a';
-            return chx != 46 && kx >= 0 && kx < pal.length ? pal[kx] : 0;
-        })) {
-            for (int py = 0; py < 8; py++) {
-                for (int px = 0; px < 8; px++) {
-                    char ch = art[py].charAt(px);
-                    int k = ch - 'a';
-                    if (ch != '.' && k >= 0 && k < pal.length) {
-                        g.fill(x + px * sz / 8, y + py * sz / 8, x + (px + 1) * sz / 8, y + (py + 1) * sz / 8, pal[k]);
-                    }
-                }
-            }
-        }
-    }
-
     void cardTile(Gfx g, Cards.Card c, int x, int y, int w, int h, int level, boolean dim, boolean sel) {
-        roundRect(g, x, y, w, h, 4, sel ? -1 : c.rarity().color);
-        roundRect(g, x + 1, y + 1, w - 2, h - 2, 3, dim ? 0xFF1C1C22 : 0xFF2A2E3A);
-        int art = Math.min(w - 6, h - (level > 0 ? 12 : 8));
-        cardArt(g, c, x + (w - art) / 2, y + 3, art);
+        this.picture(g, "card_" + c.id() + "_" + level + (sel ? "s" : ""), x - 2, y - 2, w + 4, h + 4, p -> Troops.card(p, c, 2, 2, w, h, 1.0F, sel, level));
         if (dim) {
-            g.fill(x + 1, y + 1, x + w - 1, y + h - 1, -2013265920);
-        }
-
-        circle(g, x + 4, y + 4, 4, 0xFFB65CFF);
-        this.centeredScaled(g, String.valueOf(c.cost()), x + 4, y + 2, 0.5F, -1);
-        if (level > 0) {
-            this.centeredScaled(g, "Lv" + level, x + w / 2, y + h - 8, 0.45F, 0xFFCFD8DC);
+            g.fill(x, y, x + w, y + h, 0xA0101014);
         }
     }
 
@@ -361,7 +334,6 @@ abstract class CardScreens extends RhythmScreens {
 
     public void onCardsOnlineStarted() {
         this.battleOnline = true;
-        this.battleSlot = -1;
         if (this.app != PhoneUiBase.App.CARDS
             && this.app != PhoneUiBase.App.CARDS_FRIENDS
             && this.app != PhoneUiBase.App.GAMES
@@ -372,12 +344,32 @@ abstract class CardScreens extends RhythmScreens {
         }
     }
 
-    private int fx(float x) {
-        return this.fieldX + Math.round((this.fieldFlip ? 9.0F - x : x) * this.fieldTs);
-    }
+    @Override
+    Bets.Round round() {
+        boolean match = this.app == PhoneUiBase.App.CARDS_PLAY;
+        if (!match && this.app != PhoneUiBase.App.CARDS && this.app != PhoneUiBase.App.CARDS_FRIENDS) {
+            return super.round();
+        }
 
-    private int fy(float y) {
-        return this.fieldY + Math.round((this.fieldFlip ? 15.0F - y : y) * this.fieldTs);
+        if (CardsOnline.started && CardsOnline.sim != null && (!match || this.battleOnline)) {
+            int w = CardsOnline.winner();
+            String why = CardsOnline.endedBy;
+            Bets.End end = w == CardsOnline.me ? Bets.End.WON : w == 2 ? Bets.End.DRAW : w >= 0 ? Bets.End.LOST : why != null ? Bets.End.DRAW : null;
+            if (why != null && (why.contains("sync") || why.contains("connection"))) {
+                end = Bets.End.DRAW;
+            }
+
+            return Bets.Round.of("Tower Tussle", CardsOnline.matchNo, true, end, 0, new Bets.Offer("Beat " + CardsOnline.opponentName, 2)).withFriend();
+        }
+
+        CardBattle b = match ? this.battle : null;
+        if (b == null) {
+            return Bets.Round.menu("Tower Tussle", new Bets.Offer("Win the next battle. Easy x1.5, Normal x2, Hard x3, a friend x2", 0));
+        }
+
+        Bets.End end = b.winner < 0 ? null : b.winner == 0 ? Bets.End.WON : b.winner == 2 ? Bets.End.DRAW : Bets.End.LOST;
+        double times = this.battleSkill == 0 ? 1.5 : this.battleSkill + 1;
+        return Bets.Round.of("Tower Tussle", b, true, end, 0, new Bets.Offer("Beat the " + SKILLS[this.battleSkill].toLowerCase() + " bot", times));
     }
 
     void startBattle(int skill) {
@@ -397,7 +389,6 @@ abstract class CardScreens extends RhythmScreens {
         int avg = Math.max(1, Math.round((float)sum / deck.size()));
         long seed = System.nanoTime();
         this.battle = new CardBattle(deck, levels, CardBattle.botDeck(seed, skill), Math.min(5, avg + (skill == 2 ? 1 : 0)), skill, seed);
-        this.battleSlot = -1;
         this.battleLast = System.nanoTime();
         this.battleAcc = 0.0F;
         this.battleRewarded = false;
@@ -410,252 +401,132 @@ abstract class CardScreens extends RhythmScreens {
         CardBattle b = online ? CardsOnline.sim : this.battle;
         if (b == null) {
             this.goBack();
-        } else {
-            int me = online ? CardsOnline.me : 0;
-            int them = 1 - me;
-            long now = System.nanoTime();
-            float dt = Math.min(0.1F, (float)(now - this.battleLast) / 1.0E9F);
-            this.battleLast = now;
-            if (online) {
-                CardsOnline.update();
-            } else if (b.winner < 0) {
-                for (this.battleAcc += dt; this.battleAcc >= 0.05F && b.winner < 0; this.battleAcc -= 0.05F) {
-                    b.step();
-                }
+            return;
+        }
+
+        int me = online ? CardsOnline.me : 0;
+        long now = System.nanoTime();
+        float dt = Math.min(0.1F, (float)(now - this.battleLast) / 1.0E9F);
+        this.battleLast = now;
+        if (online) {
+            CardsOnline.update();
+        } else if (b.winner < 0) {
+            for (this.battleAcc += dt; this.battleAcc >= 0.05F && b.winner < 0; this.battleAcc -= 0.05F) {
+                b.step();
             }
+        }
 
-            g.fill(this.sx, this.sy, this.sx + this.sw, this.sy + this.sh, 0xFF1A2A1A);
-            int tl = (int)Math.ceil(b.timeLeft());
-            String tm = tl / 60 + ":" + String.format("%02d", tl % 60);
-            int bar = this.sy + 14;
-            this.centeredScaled(g, tm + (b.doubleMana() ? " · x2" : ""), this.sx + this.sw / 2, bar + 1, 0.65F, b.doubleMana() ? 0xFFFFD54F : -1);
-            this.crowns(g, this.sx + (online ? 18 : 8), bar, b.crowns(them), 0xFFFF5A5A);
-            this.crowns(g, this.sx + this.sw - 8 - 24, bar, b.crowns(me), 0xFF4FA3FF);
-            if (online && CardsOnline.playing()) {
-                this.button(g, this.sx + 4, bar - 1, 11, 9, "×", -1440077262, -1, () -> {
-                    if (System.currentTimeMillis() - this.resignTapAt < 3000L) {
-                        CardsOnline.resign();
-                    } else {
-                        this.resignTapAt = System.currentTimeMillis();
-                        this.toast("Tap × again to resign");
-                    }
-                });
-            }
+        BattleView v = this.battleView;
+        long left = CardsOnline.startsAt - System.currentTimeMillis();
+        boolean waiting = online && CardsOnline.playing() && (left > 0L || !CardsOnline.isHost() && !CardsOnline.hostStarted());
+        v.waitTop = waiting ? "vs " + CardsOnline.opponentName : null;
+        v.waitLow = left > 0L ? String.valueOf(left / 1000L + 1L) : "Get ready";
+        v.player = this.gamePhone.skin();
+        v.music = Stage.musicOn(this.gamePhone);
+        this.disc(BattleView.DISC);
+        BattleView.Ending end = online ? (CardsOnline.winner() >= 0 ? this.onlineOver(b, me) : null) : (b.winner >= 0 ? this.battleOver(b) : null);
+        String them = online ? CardsOnline.opponentName : SKILLS[this.battleSkill] + " bot";
+        float[] m = this.mouseOnScreen();
+        v.hover(m == null ? -1.0F : m[0], m == null ? -1.0F : m[1]);
+        this.paint(g, (canvas, t) -> {
+            this.battleCanvas = canvas;
+            v.draw(canvas, b, me, them, end, t);
+        });
+        for (String s : v.heard) {
+            PlaySounds.play(s);
+        }
 
-            int handH = 44;
-            float ts = Math.min((this.sw - 6) / 9.0F, (this.sh - 25 - handH) / 15.0F);
-            int fw = Math.round(ts * 9.0F);
-            int fh = Math.round(ts * 15.0F);
-            int fx = this.sx + (this.sw - fw) / 2;
-            int fy = this.sy + 23;
-            this.fieldX = fx;
-            this.fieldY = fy;
-            this.fieldTs = ts;
-            this.fieldFlip = me == 1;
-
-            for (int ty = 0; ty < 15; ty++) {
-                for (int tx = 0; tx < 9; tx++) {
-                    g.fill(
-                        fx + Math.round(tx * ts),
-                        fy + Math.round(ty * ts),
-                        fx + Math.round((tx + 1) * ts),
-                        fy + Math.round((ty + 1) * ts),
-                        (tx + ty & 1) == 0 ? 0xFF4E8A3A : 0xFF467F34
-                    );
-                }
-            }
-
-            g.fill(fx, fy + Math.round(7.0F * ts), fx + fw, fy + Math.round(8.0F * ts), 0xFF3A7FC4);
-
-            for (float bx : CardBattle.BRIDGES) {
-                g.fill(fx + Math.round((bx - 0.6F) * ts), fy + Math.round(6.9F * ts), fx + Math.round((bx + 0.6F) * ts), fy + Math.round(8.1F * ts), 0xFF8D6E43);
-            }
-
-            Cards.Card picked = this.battleSlot >= 0 && this.battleSlot < b.hands.get(me).size() ? Cards.card(b.hands.get(me).get(this.battleSlot)) : null;
-            if (picked != null && picked.kind() == Cards.Kind.UNIT) {
-                g.fill(fx, fy + Math.round(8.2F * ts), fx + fw, fy + fh, 587202559);
-            }
-
-            for (CardBattle.Tower t : b.towers) {
-                float sz = t.core ? 1.9F : 1.5F;
-                int s = Math.round(sz * ts);
-                int x0 = this.fx(t.x) - s / 2;
-                int y0 = this.fy(t.y) - s / 2;
-                int col = t.side == me ? 0xFF4FA3FF : 0xFFFF5A5A;
-                if (!t.alive()) {
-                    g.fill(x0, y0, x0 + s, y0 + s, 0xFF5A5148);
-                    g.fill(x0 + s / 4, y0 + s / 4, x0 + s * 3 / 4, y0 + s * 3 / 4, 0xFF3E3832);
+        v.heard.clear();
+        this.touch(new StageScreens.Touch() {
+            @Override
+            public void press(float x, float y) {
+                if (v.onExit(x, y)) {
+                    CardScreens.this.leaveBattle(online);
+                } else if (v.onMusic(x, y)) {
+                    Stage.switchMusic(CardScreens.this.gamePhone, BattleView.DISC);
                 } else {
-                    g.fill(x0, y0, x0 + s, y0 + s, t.hitFlash > 0.0F ? -1 : 0xFF8A8A8A);
-                    g.fill(x0 + 1, y0 + 1, x0 + s - 1, y0 + s - 1, lerpColor(col, 0xFF000000, 0.25F));
-                    g.fill(x0 + s / 4, y0 + s / 4, x0 + s * 3 / 4, y0 + s * 3 / 4, col);
-                    if (t.core) {
-                        this.centeredScaled(g, "★", x0 + s / 2, y0 + s / 2 - 3, 0.6F, -8090);
-                    }
-
-                    hpBar(g, x0, y0 - 3, s, (float)t.hp / t.maxHp, col);
+                    v.press(CardScreens.this.battleCanvas, x, y);
                 }
             }
 
-            for (CardBattle.Unit u : b.units) {
-                float size = u.radius() * 2.6F;
-                int s = Math.max(4, Math.round(size * ts));
-                int cx = this.fx(u.x);
-                int cy = this.fy(u.y);
-                int col = u.side == me ? 0xFF4FA3FF : 0xFFFF5A5A;
-                if (u.flying()) {
-                    g.fill(cx - s / 3, cy + s / 2, cx + s / 3, cy + s / 2 + 1, 1426063360);
+            @Override
+            public void drag(float x, float y) {
+                v.drag(x, y);
+            }
+
+            @Override
+            public void release(float x, float y) {
+                if (end != null) {
+                    CardScreens.this.endingTapped(online, v.tappedEnding(CardScreens.this.battleCanvas, x, y));
+                    return;
                 }
 
-                int lift = u.flying() ? s / 3 : 0;
-                g.fill(cx - s / 2, cy + s / 2 - lift - 1, cx + s / 2, cy + s / 2 - lift, col);
-                cardArt(g, u.card, cx - s / 2, cy - s / 2 - lift, s);
-                if (u.deploy > 0.0F) {
-                    g.fill(cx - s / 2, cy - s / 2 - lift, cx + s / 2, cy + s / 2 - lift, -1996488705);
-                } else if (u.stun > 0.0F) {
-                    g.fill(cx - s / 2, cy - s / 2 - lift, cx + s / 2, cy + s / 2 - lift, 1721692415);
-                } else if (u.hitFlash > 0.0F) {
-                    g.fill(cx - s / 2, cy - s / 2 - lift, cx + s / 2, cy + s / 2 - lift, 1442840575);
-                }
-
-                if (u.hp < u.maxHp) {
-                    hpBar(g, cx - s / 2, cy - s / 2 - lift - 3, s, u.hp / u.maxHp, col);
+                BattleView.Drop d = v.release(CardScreens.this.battleCanvas, x, y);
+                if (d != null) {
+                    CardScreens.this.dropCard(b, me, online, d);
                 }
             }
+        });
+    }
 
-            for (CardBattle.Spell sp : b.spells) {
-                int r = Math.round(sp.card.radius() * ts);
-                ring(g, this.fx(sp.x), this.fy(sp.y), r, sp.side == me ? -2008046593 : -1996531110);
-            }
+    private void leaveBattle(boolean online) {
+        PlaySounds.play("tap");
+        if (!online || !CardsOnline.playing()) {
+            this.goBack();
+        } else if (System.currentTimeMillis() - this.resignTapAt < 3000L) {
+            CardsOnline.resign();
+        } else {
+            this.resignTapAt = System.currentTimeMillis();
+            this.toast("Tap again to resign");
+        }
+    }
 
-            for (CardBattle.Fx f : b.fx) {
-                float age = (b.time - f.at()) / 0.35F;
-                int x0 = this.fx(f.x0());
-                int y0 = this.fy(f.y0());
-                int x1 = this.fx(f.x1());
-                int y1 = this.fy(f.y1());
-                switch (f.kind()) {
-                    case 0:
-                    case 1:
-                        float k = Math.min(1.0F, age * 3.0F);
-                        int px = Math.round(x0 + (x1 - x0) * k);
-                        int py = Math.round(y0 + (y1 - y0) * k);
-                        if (k < 1.0F) {
-                            g.fill(px - 1, py - 1, px + 1, py + 1, f.kind() == 0 ? -8090 : -1);
-                        }
-                        break;
-                    case 2:
-                    case 3:
-                    case 4:
-                        int r = Math.round((0.5F + age * 2.5F) * ts);
-                        ring(g, x0, y0, r, f.kind() == 2 ? -855668166 : (f.kind() == 3 ? -864224102 : -861998849));
-                        break;
-                    default:
-                        if (age < 0.4F) {
-                            g.fill(x1 - 2, y1 - 2, x1 + 2, y1 + 2, -1426063361);
-                        }
+    private void dropCard(CardBattle b, int me, boolean online, BattleView.Drop d) {
+        if (b.winner >= 0 || d.slot() >= b.hands.get(me).size()) {
+            return;
+        }
+
+        Cards.Card c = Cards.card(b.hands.get(me).get(d.slot()));
+        if (c != null && b.mana[me] < c.cost()) {
+            this.toast("Not enough XP yet");
+        } else if (online ? c == null || !CardsOnline.play(c.id(), d.x(), d.y()) : !b.play(me, d.slot(), d.x(), d.y())) {
+            this.toast(online && System.currentTimeMillis() < CardsOnline.startsAt ? "Get ready..." : "Troops go on your own side");
+        } else {
+            this.battleView.slot = -1;
+            PlaySounds.play("place");
+        }
+    }
+
+    private void endingTapped(boolean online, int which) {
+        if (which == 0) {
+            return;
+        }
+
+        PlaySounds.play("tap");
+        if (online) {
+            if (which == 1) {
+                if (!opponentGone()) {
+                    CardsOnline.rematch();
                 }
+            } else {
+                CardsOnline.leave();
+                this.battleOnline = false;
+                this.goBack();
             }
-
-            if (online && CardsOnline.pendingCard != null) {
-                Cards.Card pc = Cards.card(CardsOnline.pendingCard);
-                int s = Math.max(5, Math.round(ts * 1.2F));
-                if (pc != null) {
-                    cardArt(g, pc, this.fx(CardsOnline.pendingX) - s / 2, this.fy(CardsOnline.pendingY) - s / 2, s);
-                }
-
-                g.fill(
-                    this.fx(CardsOnline.pendingX) - s / 2,
-                    this.fy(CardsOnline.pendingY) - s / 2,
-                    this.fx(CardsOnline.pendingX) + s / 2,
-                    this.fy(CardsOnline.pendingY) + s / 2,
-                    -1996488705
-                );
-            }
-
-            this.hit(fx, fy, fx + fw, fy + fh, () -> {
-                if (this.battleSlot >= 0 && b.winner < 0 && this.battleSlot < b.hands.get(me).size()) {
-                    float xx = (float)((this.clickX - fx) / ts);
-                    float y = (float)((this.clickY - fy) / ts);
-                    if (this.fieldFlip) {
-                        xx = 9.0F - xx;
-                        y = 15.0F - y;
-                    }
-
-                    Cards.Card c = Cards.card(b.hands.get(me).get(this.battleSlot));
-                    if (c != null && b.mana[me] < c.cost()) {
-                        this.toast("Not enough mana yet");
-                    } else if (online ? c == null || !CardsOnline.play(c.id(), xx, y) : !b.play(me, this.battleSlot, xx, y)) {
-                        if (online && System.currentTimeMillis() < CardsOnline.startsAt) {
-                            this.toast("Get ready...");
-                        } else {
-                            this.toast("Troops go on your side of the river");
-                        }
-                    } else {
-                        this.battleSlot = -1;
-                        ThePhoneMod.playClick(1.2F);
-                    }
-                }
-            });
-            int hy = fy + fh + 3;
-            float mana = b.mana[me];
-            int mw = this.sw - 12;
-            g.fill(this.sx + 6, hy, this.sx + 6 + mw, hy + 5, 0xFF2A2238);
-            g.fill(this.sx + 6, hy, this.sx + 6 + Math.round(mw * mana / 10.0F), hy + 5, 0xFFB65CFF);
-
-            for (int k = 1; k < 10; k++) {
-                g.fill(this.sx + 6 + mw * k / 10, hy, this.sx + 7 + mw * k / 10, hy + 5, 1426063360);
-            }
-
-            this.centeredScaled(g, String.valueOf((int)mana), this.sx + 6 + Math.round(mw * Math.max(0.05F, Math.min(0.95F, mana / 10.0F))), hy - 1, 0.5F, -1);
-            int cy = hy + 8;
-            int cardW = Math.min(28, (this.sw - 12 - 22 - 9) / 4);
-            int cardH = Math.min(this.sy + this.sh - cy - 2, cardW + 6);
-            List<String> hand = b.hands.get(me);
-
-            for (int i = 0; i < hand.size(); i++) {
-                Cards.Card c = Cards.card(hand.get(i));
-                int x = this.sx + 6 + i * (cardW + 3);
-                this.cardTile(g, c, x, cy - (this.battleSlot == i ? 3 : 0), cardW, cardH, 0, c.cost() > mana, this.battleSlot == i);
-                int slot = i;
-                this.hit(x, cy - 3, x + cardW, cy + cardH, () -> this.battleSlot = this.battleSlot == slot ? -1 : slot);
-            }
-
-            String next = b.nextCard(me);
-            if (next != null) {
-                int nx = this.sx + this.sw - 6 - 20;
-                this.centeredScaled(g, "Next", nx + 10, cy - 1, 0.4F, 0xFF9A9AA4);
-                this.cardTile(g, Cards.card(next), nx, cy + 5, 20, 22, 0, true, false);
-            }
-
-            if (picked != null) {
-                this.centeredScaled(g, picked.name() + ": tap the field", this.sx + this.sw / 2, fy + fh - 9, 0.5F, -285212673);
-            }
-
-            if (online
-                && CardsOnline.playing()
-                && (System.currentTimeMillis() < CardsOnline.startsAt || !CardsOnline.isHost() && !CardsOnline.hostStarted())) {
-                g.fill(this.sx, fy + fh / 2 - 20, this.sx + this.sw, fy + fh / 2 + 20, -1442840576);
-                this.centeredScaled(g, "vs " + CardsOnline.opponentName, this.sx + this.sw / 2, fy + fh / 2 - 15, 0.7F, -1);
-                long left = CardsOnline.startsAt - System.currentTimeMillis();
-                this.centeredScaled(
-                    g, "§l" + (left > 0L ? String.valueOf(left / 1000L + 1L) : "Get ready"), this.sx + this.sw / 2, fy + fh / 2 - 3, 1.2F, 0xFFFFD54F
-                );
-            } else if (b.time < 3.0F && b.winner < 0) {
-                this.centeredScaled(g, "Tap a card, then the field", this.sx + this.sw / 2, fy + fh / 2 + 10, 0.6F, -1);
-            }
-
-            if (online) {
-                if (CardsOnline.winner() >= 0) {
-                    this.onlineOver(g, b, me);
-                }
-            } else if (b.winner >= 0) {
-                this.battleOver(g, b);
+        } else {
+            this.goBack();
+            if (which == 1) {
+                this.startBattle(this.battleSkill);
             }
         }
     }
 
-    private void onlineOver(Gfx g, CardBattle b, int me) {
+    private static boolean opponentGone() {
+        String why = CardsOnline.endedBy;
+        return why != null && (why.contains("left") || why.contains("connection") || why.contains("closed"));
+    }
+
+    private BattleView.Ending onlineOver(CardBattle b, int me) {
         int w = CardsOnline.winner();
         String why = CardsOnline.endedBy;
         boolean counts = why == null || !why.contains("sync");
@@ -674,37 +545,19 @@ abstract class CardScreens extends RhythmScreens {
             }
 
             Config.save();
-            if (w == me) {
-                ThePhoneMod.playMessage();
-            } else {
-                ThePhoneMod.playClick(0.6F);
-            }
+            PlaySounds.play(w == me ? "win" : "bad");
         }
 
-        g.fill(this.sx, this.sy + this.sh / 2 - 40, this.sx + this.sw, this.sy + this.sh / 2 + 40, -872415232);
-        String ttl = !counts ? "No result" : (w == me ? "Victory!" : (w == 2 ? "Draw" : "Defeat"));
-        int tc = w == me ? 0xFFFFD54F : (w == 2 ? -1 : 0xFFFF6B6B);
-        this.centeredScaled(g, "§l" + ttl, this.sx + this.sw / 2, this.sy + this.sh / 2 - 34, 1.4F, tc);
-        String ln = why != null ? why : b.crowns(me) + " – " + b.crowns(1 - me) + " crowns vs " + CardsOnline.opponentName;
-        this.centeredScaled(g, this.ellipsize(ln, (int)((this.sw - 10) / 0.55F)), this.sx + this.sw / 2, this.sy + this.sh / 2 - 16, 0.55F, -1);
-        this.centeredScaled(g, "+" + this.battleCoins + " coins", this.sx + this.sw / 2, this.sy + this.sh / 2 - 8, 0.55F, 0xFFFFD54F);
-        int bw = (this.sw - 16) / 2;
-        boolean gone = why != null && (why.contains("left") || why.contains("connection") || why.contains("closed"));
-        String again = gone ? "Gone" : (CardsOnline.rematchAsked ? "Waiting..." : (CardsOnline.rematchOffered ? "Accept rematch" : "Rematch"));
-        this.button(
-            g, this.sx + 6, this.sy + this.sh / 2 + 6, bw, 14, again, !gone && !CardsOnline.rematchAsked ? 0xFF2E7DA8 : 0xFF34303F, -1, CardsOnline::rematch
-        );
-        this.button(g, this.sx + 10 + bw, this.sy + this.sh / 2 + 6, bw, 14, "Leave", 0xFF34303F, -1, () -> {
-            CardsOnline.leave();
-            this.battleOnline = false;
-            this.goBack();
-        });
+        String title = !counts ? "No result" : (w == me ? "Victory!" : (w == 2 ? "Draw" : "Defeat"));
+        String line = why != null ? why : b.flames(me) + " to " + b.flames(1 - me) + " flames";
+        String again = opponentGone() ? "They left" : (CardsOnline.rematchAsked ? "Waiting..." : (CardsOnline.rematchOffered ? "Accept rematch" : "Rematch"));
+        return new BattleView.Ending(title, w == me ? Ui.GOLD : -1, line, this.battleCoins, again, "Leave");
     }
 
-    private void battleOver(Gfx g, CardBattle b) {
+    private BattleView.Ending battleOver(CardBattle b) {
+        int row = b.winner == 0 ? 0 : (b.winner == 2 ? 1 : 2);
         if (!this.battleRewarded) {
             this.battleRewarded = true;
-            int row = b.winner == 0 ? 0 : (b.winner == 2 ? 1 : 2);
             this.battleCoins = REWARD[row][this.battleSkill];
             Rewards.earn(this.battleCoins);
             Config.setGameInt("cards.games", Config.gameInt("cards.games", 0) + 1);
@@ -713,54 +566,11 @@ abstract class CardScreens extends RhythmScreens {
             }
 
             Config.save();
-            if (row == 0) {
-                ThePhoneMod.playMessage();
-            } else {
-                ThePhoneMod.playClick(0.6F);
-            }
+            PlaySounds.play(row == 0 ? "win" : "bad");
         }
 
-        g.fill(this.sx, this.sy + this.sh / 2 - 36, this.sx + this.sw, this.sy + this.sh / 2 + 36, -872415232);
-        String title = b.winner == 0 ? "Victory!" : (b.winner == 2 ? "Draw" : "Defeat");
-        int tc = b.winner == 0 ? 0xFFFFD54F : (b.winner == 2 ? -1 : 0xFFFF6B6B);
-        this.centeredScaled(g, "§l" + title, this.sx + this.sw / 2, this.sy + this.sh / 2 - 30, 1.4F, tc);
-        this.centeredScaled(
-            g, b.crowns(0) + " – " + b.crowns(1) + " crowns · +" + this.battleCoins + " coins", this.sx + this.sw / 2, this.sy + this.sh / 2 - 12, 0.6F, -1
-        );
-        int bw = (this.sw - 16) / 2;
-        this.button(g, this.sx + 6, this.sy + this.sh / 2 + 4, bw, 14, "Again", 0xFF2E7DA8, -1, () -> {
-            this.goBack();
-            this.startBattle(this.battleSkill);
-        });
-        this.button(g, this.sx + 10 + bw, this.sy + this.sh / 2 + 4, bw, 14, "Menu", 0xFF34303F, -1, this::goBack);
-    }
-
-    private void crowns(Gfx g, int x, int y, int n, int col) {
-        for (int i = 0; i < 3; i++) {
-            int c = i < n ? col : 0xFF3A3A44;
-            g.fill(x + i * 8, y + 3, x + i * 8 + 6, y + 7, c);
-            g.fill(x + i * 8, y + 1, x + i * 8 + 1, y + 3, c);
-            g.fill(x + i * 8 + 5, y + 1, x + i * 8 + 6, y + 3, c);
-            g.fill(x + i * 8 + 2, y, x + i * 8 + 4, y + 3, c);
-        }
-    }
-
-    private static void hpBar(Gfx g, int x, int y, int w, float f, int col) {
-        g.fill(x, y, x + w, y + 2, -1442840576);
-        g.fill(x, y, x + Math.max(0, Math.round(w * Math.max(0.0F, Math.min(1.0F, f)))), y + 2, col);
-    }
-
-    private static void ring(Gfx g, int cx, int cy, int r, int col) {
-        if (r > 0) {
-            int steps = Math.max(12, r * 4);
-
-            for (int i = 0; i < steps; i++) {
-                double a = (Math.PI * 2) * i / steps;
-                int x = cx + (int)Math.round(Math.cos(a) * r);
-                int y = cy + (int)Math.round(Math.sin(a) * r);
-                g.fill(x, y, x + 1, y + 1, col);
-            }
-        }
+        String title = row == 0 ? "Victory!" : (row == 1 ? "Draw" : "Defeat");
+        return new BattleView.Ending(title, row == 0 ? Ui.GOLD : -1, b.flames(0) + " to " + b.flames(1) + " flames", this.battleCoins, "Play again", "Done");
     }
 
     @Override

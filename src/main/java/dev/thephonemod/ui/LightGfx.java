@@ -206,6 +206,12 @@ final class LightGfx implements Gfx {
     }
 
     @Override
+    public void camera(Object tex, int x, int y, int w, int h, int u, int v, int rw, int rh, int texW, int texH) {
+        this.record(x, y, x + w, y + h, 1);
+        this.g.camera(tex, x, y, w, h, u, v, rw, rh, texW, texH);
+    }
+
+    @Override
     public void image(Object tex, int x, int y, int w, int h, int u, int v, int rw, int rh, int texW, int texH) {
         this.record(x, y, x + w, y + h, 1);
         this.g.image(tex, x, y, w, h, u, v, rw, rh, texW, texH);

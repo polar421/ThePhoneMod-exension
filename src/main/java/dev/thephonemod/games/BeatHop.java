@@ -328,6 +328,10 @@ public final class BeatHop {
         this.checkpointUsed = new HashSet<>(this.used);
     }
 
+    public float checkpointX() {
+        return this.checkpoint == null ? -1.0F : this.checkpoint[0];
+    }
+
     public boolean hasCheckpoint() {
         return this.checkpoint != null;
     }

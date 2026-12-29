@@ -7,10 +7,12 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.PoseStack.Pose;
+import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.ThirdPersonPhone;
 import dev.thephonemod.games.Cosmetics;
 import dev.thephonemod.media.RenderQuirks;
 import dev.thephonemod.media.Shaders;
+import dev.thephonemod.net.NearbyScreens;
 import dev.thephonemod.net.PhoneLooks;
 import dev.thephonemod.ui.Gfx;
 import java.util.List;
@@ -32,6 +34,7 @@ public final class PhoneScreenTexture {
     private static int waitingH;
     private static float u1;
     private static float v1;
+    private static long drawnAt;
     private static final Gpu.TargetTexture TEXTURE = new Gpu.TargetTexture();
     private static int probing;
     public static boolean flipped = true;
@@ -84,6 +87,8 @@ public final class PhoneScreenTexture {
 
         u1 = (float)(w * scale / target.width);
         v1 = (float)(h * scale / target.height);
+        drawnAt = System.currentTimeMillis();
+        NearbyScreens.grab(target, (int)(w * scale), (int)(h * scale), flipped && RenderQuirks.bottomRowFirst());
     }
 
     private static void probe(int pw, int ph, int edge) {
@@ -129,23 +134,24 @@ public final class PhoneScreenTexture {
 
     public static void drawQuad(PoseStack pose, SubmitNodeCollector collector) {
         if (target != null) {
-            float x = 0.1875F;
-            float y = 0.375F;
-            float z = 0.03325F;
             boolean glRows = flipped && RenderQuirks.bottomRowFirst();
-            float top = glRows ? 1.0F : 0.0F;
-            float btm = glRows ? 1.0F - v1 : v1;
-            float right = u1;
-            boolean shaders = Shaders.active();
-            int light = shaders ? shaderLight : 15728880;
-            int col = shaders ? gray(shaderDim) : -1;
-            Gpu.submit(collector, pose, shaders ? shaderType(ID) : RenderTypes.beaconBeam(ID, false), (p, vc) -> {
-                vertex(vc, p, -x, -y, z, 0.0F, btm, light, col);
-                vertex(vc, p, x, -y, z, right, btm, light, col);
-                vertex(vc, p, x, y, z, right, top, light, col);
-                vertex(vc, p, -x, y, z, 0.0F, top, light, col);
-            });
+            screenQuad(pose, collector, ID, u1, glRows ? 1.0F : 0.0F, glRows ? 1.0F - v1 : v1);
         }
+    }
+
+    private static void screenQuad(PoseStack pose, SubmitNodeCollector collector, Identifier id, float right, float top, float btm) {
+        float x = 0.1875F;
+        float y = 0.375F;
+        float z = 0.03325F;
+        boolean shaders = Shaders.active();
+        int light = shaders ? shaderLight : 15728880;
+        int col = shaders ? gray(shaderDim) : -1;
+        Gpu.submit(collector, pose, shaders ? shaderType(id) : RenderTypes.beaconBeam(id, false), (p, vc) -> {
+            vertex(vc, p, -x, -y, z, 0.0F, btm, light, col);
+            vertex(vc, p, x, -y, z, right, btm, light, col);
+            vertex(vc, p, x, y, z, right, top, light, col);
+            vertex(vc, p, -x, y, z, 0.0F, top, light, col);
+        });
     }
 
     public static int shaderLight = 15728880;
@@ -173,8 +179,32 @@ public final class PhoneScreenTexture {
     }
 
     public static void drawLook(PoseStack pose, SubmitNodeCollector collector, int light, PhoneLooks.Look look) {
-        drawScreenQuads(pose, collector, ThirdPersonPhone.screen());
+        boolean mine = look.who() != null && look.who().equals(Compat.myId());
+        NearbyScreens.Seen s = mine ? null : NearbyScreens.of(look.who());
+        boolean across = mine ? ThePhoneMod.ui().phoneAcross() || ThePhoneMod.ui().sidewaysVideo() : s != null && s.texture() != null && s.turned();
+        pose.pushPose();
+        if (across) {
+            pose.mulPose(new Matrix4f().rotateZ((float)(Math.PI / 2.0)));
+        }
+
+        if (mine) {
+            NearbyScreens.wantOwn();
+            if (System.currentTimeMillis() - drawnAt < 500L) {
+                drawQuad(pose, collector);
+            } else {
+                drawScreenQuads(pose, collector, ThirdPersonPhone.screen());
+            }
+        } else {
+            Identifier picture = s == null ? null : (Identifier)s.texture();
+            if (picture != null) {
+                screenQuad(pose, collector, picture, 1.0F, 0.0F, 1.0F);
+            } else {
+                drawScreenQuads(pose, collector, s != null && s.hidden() ? ThirdPersonPhone.privateScreen() : ThirdPersonPhone.screen());
+            }
+        }
+
         PhoneRender.theirs(pose, collector, light, look);
+        pose.popPose();
     }
 
     private static void drawScreenQuads(PoseStack pose, SubmitNodeCollector collector, List<Cosmetics.Quad> quads) {

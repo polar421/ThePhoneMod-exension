@@ -624,7 +624,73 @@ public final class Cards {
             "dragon mods",
             a("a......a", "aa.bb.aa", "aaabbaaa", ".abccba.", "..bbbb..", "..bddb..", "...bb...", "....b..."),
             p(0xFF4A148C, 0xFF7B1FA2, -5317, 0xFFFF6B1A)
+        ),
+        new Card(
+            "ballista",
+            "Bolt Nest",
+            Rarity.RARE,
+            Kind.UNIT,
+            4,
+            1,
+            850,
+            85,
+            1.0F,
+            4.8F,
+            0.0F,
+            0.0F,
+            false,
+            Targets.ANY,
+            0.0F,
+            0.0F,
+            "A building that shoots anything in range, for 30 seconds",
+            "",
+            a("a..cc..a", ".a.cc.a.", "..abba..", "..abba..", "...bb...", "..bbbb..", ".bb..bb.", "bb....bb"),
+            p(0xFF8D6E43, 0xFF5D4037, 0xFFB0BEC5)
+        ),
+        new Card(
+            "burrow",
+            "Spore Burrow",
+            Rarity.EPIC,
+            Kind.UNIT,
+            5,
+            1,
+            1000,
+            0,
+            1.0F,
+            0.0F,
+            0.0F,
+            0.0F,
+            false,
+            Targets.GROUND,
+            0.0F,
+            0.0F,
+            "A building that lets out a sporeling every 4 seconds",
+            "",
+            a("..aaaa..", ".aabaaa.", "aaaaabaa", "abaaaaaa", ".cccccc.", ".ccddcc.", "ccddddcc", "ccddddcc"),
+            p(0xFFC2446E, 0xFFFFE0EA, 0xFF7A6250, 0xFF1F1712)
         )
+    );
+    private static final Card SPORELING = new Card(
+        "sporeling",
+        "Sporeling",
+        Rarity.COMMON,
+        Kind.UNIT,
+        1,
+        1,
+        110,
+        30,
+        0.9F,
+        0.5F,
+        1.3F,
+        0.0F,
+        false,
+        Targets.GROUND,
+        0.0F,
+        0.0F,
+        "Comes out of a Spore Burrow",
+        "",
+        a("........", "..aaaa..", ".abaaaa.", ".aaaaba.", "..cddc..", "..cccc..", "..c..c..", "........"),
+        p(0xFFC2446E, 0xFFFFE0EA, 0xFFEBD9C0, 0xFF1F1712)
     );
     public static final List<String> STARTERS = List.of("zombies", "archers", "guardian", "bees", "blaze_bolt", "courier", "bloom", "drill");
     public static final int DECK = 8;
@@ -651,7 +717,11 @@ public final class Cards {
             }
         }
 
-        return null;
+        return SPORELING.id().equals(id) ? SPORELING : null;
+    }
+
+    static String helper(String id) {
+        return "burrow".equals(id) ? SPORELING.id() : null;
     }
 
     public static Map<String, Integer> copies() {

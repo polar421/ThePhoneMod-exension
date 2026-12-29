@@ -47,7 +47,8 @@ public final class PhoneLooks {
             Cosmetics.secondCharm(),
             Config.num("strap", 0),
             Config.num("strap2", 1),
-            Cosmetics.equipped(Cosmetics.Slot.TOPPER)
+            Cosmetics.equipped(Cosmetics.Slot.TOPPER),
+            Compat.myId()
         );
     }
 
@@ -106,6 +107,7 @@ public final class PhoneLooks {
         sentWorld = null;
         sentLook = null;
         others.clear();
+        NearbyScreens.onRelayReady();
     }
 
     static byte[] worldKey() {
@@ -225,7 +227,7 @@ public final class PhoneLooks {
                     }
                 }
 
-                return new Look(d, OLD_FINISH, check(ids[1], colors[1][0], colors[1][1], Cosmetics.Slot.CHARM, g), null, 2, 2, topper);
+                return new Look(d, OLD_FINISH, check(ids[1], colors[1][0], colors[1][1], Cosmetics.Slot.CHARM, g), null, 2, 2, topper, who);
             }
 
             String text = r.s();
@@ -237,7 +239,7 @@ public final class PhoneLooks {
             String fin = r.s();
             Cosmetics.Item one = check(r.s(), r.i(), r.i(), Cosmetics.Slot.CHARM, g);
             Cosmetics.Item two = check(r.s(), r.i(), r.i(), Cosmetics.Slot.CHARM, g);
-            return new Look(d, BlockArt.okName(fin) ? fin : OLD_FINISH, one, two, r.i(), r.i(), topper);
+            return new Look(d, BlockArt.okName(fin) ? fin : OLD_FINISH, one, two, r.i(), r.i(), topper, who);
         } catch (IOException | RuntimeException e) {
             return null;
         }
@@ -265,6 +267,6 @@ public final class PhoneLooks {
         return i != null && !granted(i, grant) ? OLD_FINISH : mat;
     }
 
-    public record Look(CaseDesign design, String finish, Cosmetics.Item charm, Cosmetics.Item charm2, int strap, int strap2, Cosmetics.Item topper) {
+    public record Look(CaseDesign design, String finish, Cosmetics.Item charm, Cosmetics.Item charm2, int strap, int strap2, Cosmetics.Item topper, UUID who) {
     }
 }

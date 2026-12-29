@@ -13,6 +13,8 @@ import dev.thephonemod.compat.Compat;
 import dev.thephonemod.compat.PhoneFonts;
 import dev.thephonemod.compat.PhoneSounds;
 import dev.thephonemod.media.Capture;
+import dev.thephonemod.proto.Creators;
+import dev.thephonemod.video.codec.HdVideo;
 import dev.thephonemod.media.Chromium;
 import dev.thephonemod.media.Images;
 import dev.thephonemod.media.RenderQuirks;
@@ -195,7 +197,7 @@ abstract class SettingsScreens extends ShareScreens {
         roundRect(g, this.sx + 5, y, this.sw - 10, 30, 7, 0xFF1C1C22);
         this.avatar(g, Compat.myId(), r.myName, this.sx + 19, y + 15, 9);
         this.fitText(
-            g, r.myName.isEmpty() ? "Not signed in" : (Config.streamerMode ? "Hidden (streamer mode)" : "@" + r.myName), this.sx + 33, y + 6, this.sw - 44, -1
+            g, r.myName.isEmpty() ? "Not signed in" : (Config.streamerMode ? "Hidden (streamer mode)" : Crown.on(Compat.myId(), "@" + r.myName)), this.sx + 33, y + 6, this.sw - 44, -1
         );
         int stColor = r.status == RelayClient.Status.ONLINE ? 0xFF34C759 : (r.status == RelayClient.Status.CONNECTING ? 0xFFFFD60A : 0xFFFF3B30);
         circle(g, this.sx + 36, y + 20, 2, stColor);
@@ -732,6 +734,15 @@ abstract class SettingsScreens extends ShareScreens {
             Config.save();
             this.toast(Config.showPhoneToOthers ? "Other players near you see your phone while it's out" : "Your phone stays hidden from others");
         });
+        y = this.toggle(g, y, "Show my screen", Config.shareScreen ? "On" : "Off", () -> {
+            Config.shareScreen = !Config.shareScreen;
+            Config.save();
+            this.toast(Config.shareScreen ? "Players near you see what you do. Messages, notes and typing stay private" : "Nobody sees what's on your screen");
+        });
+        y = this.toggle(g, y, "See others' screens", Config.seeScreens ? "On" : "Off", () -> {
+            Config.seeScreens = !Config.seeScreens;
+            Config.save();
+        });
         y = this.section(g, y + 2, "STREAMING");
         y = this.toggle(g, y, "Streamer mode", Config.streamerMode ? "On" : "Off", () -> {
             Config.streamerMode = !Config.streamerMode;
@@ -854,6 +865,7 @@ abstract class SettingsScreens extends ShareScreens {
                 );
             }
         );
+        y = this.toggle(g, y, "Rotate phone", this.phoneTurned ? "Sideways" : "Upright", this::rotatePhone);
         if (Chromium.mac()) {
             y = this.toggle(
                 g,
@@ -877,13 +889,7 @@ abstract class SettingsScreens extends ShareScreens {
 
     private int drawCallSettings(Gfx g, int y) {
         y = this.section(g, y, "VIDEO");
-        y = this.toggle(g, y, "Selfie camera", Config.selfieFromHand ? "Phone in hand" : "Classic", () -> {
-            Config.selfieFromHand = !Config.selfieFromHand;
-            this.toast(Config.selfieFromHand ? "The selfie camera films from the phone in your hand" : "The classic selfie camera, out at the Selfie distance");
-        });
-        if (!Config.selfieFromHand) {
-            y = this.selfieSlider(g, y);
-        }
+        y = this.selfieSlider(g, y);
 
         y = this.toggle(
             g,
@@ -931,10 +937,19 @@ abstract class SettingsScreens extends ShareScreens {
             g,
             y,
             "Video quality",
-            Config.videoQuality.name().charAt(0) + Config.videoQuality.name().substring(1).toLowerCase(Locale.ROOT),
+            Config.videoQuality.label,
             () -> Config.videoQuality = Config.videoQuality.next()
         );
-        y = this.toggle(g, y, "Video FPS", String.valueOf(Config.videoFps), () -> Config.videoFps = Config.videoFps >= 30 ? 10 : Config.videoFps + 5);
+        y = this.toggle(g, y, "Video FPS", String.valueOf(Config.videoFps), () -> Config.videoFps = Config.videoFps >= 60 ? 15 : Config.videoFps >= 30 ? 60 : 30);
+        if (HdVideo.possible()) {
+            boolean hd = HdVideo.on();
+            y = this.toggle(g, y, "HD video", hd ? "On" : "Off", () -> {
+                Config.hold("video.hd", !hd);
+                HdVideo.prepare();
+                this.toast(hd ? "Calls and videos use the simple, smaller picture" : "Calls and videos are HD when both phones can do it");
+            });
+        }
+
         y = this.section(g, y + 2, "AUDIO");
         String micName = Config.micDevice.isEmpty() ? "Default" : Config.micDevice;
         y = this.toggle(g, y, "Microphone", this.ellipsize(micName, this.sw / 2), () -> {
@@ -1223,7 +1238,9 @@ abstract class SettingsScreens extends ShareScreens {
             int x = i == 0 ? this.sx + 5 : this.sx + this.sw - 5 - w;
             String n = i == 0 ? name : name2;
             roundRect(g, x, y, w, 22, 5, 0xFF1C1C22);
-            this.centeredScaled(g, n, x + w / 2, y + 4, Math.min(0.85F, (w - 6.0F) / this.font().width(n)), -1);
+            UUID who = Creators.ALL.entrySet().stream().filter(c -> c.getValue().equalsIgnoreCase(n)).map(c -> c.getKey()).findFirst().orElse(null);
+            String shown = Crown.on(who, n);
+            this.centeredScaled(g, shown, x + w / 2, y + 4, Math.min(0.85F, (w - 6.0F) / this.font().width(shown)), -1);
             this.centeredScaled(g, i == 0 ? what : what2, x + w / 2, y + 13, 0.65F, 0xFF6AA6FF);
         }
 
@@ -1375,11 +1392,11 @@ abstract class SettingsScreens extends ShareScreens {
     }
 
     private int selfieSlider(Gfx g, int y) {
-        float span = 1.3F;
-        float frac = (Config.selfieDistance - 0.7F) / span;
+        float span = 2.4F;
+        float frac = (Config.selfieDistance - 0.6F) / span;
         String value = String.format(Locale.ROOT, "%.2f m", Config.selfieDistance);
         return this.slider(
-            g, y, "selfie", "Selfie distance", value, frac, false, v -> Config.selfieDistance = Math.round((0.7F + v * span) * 20.0F) / 20.0F, null, null
+            g, y, "selfie", "Selfie distance", value, frac, false, v -> Config.selfieDistance = Math.round((0.6F + v * span) * 20.0F) / 20.0F, null, null
         );
     }
 

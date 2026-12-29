@@ -13,6 +13,7 @@ import dev.thephonemod.media.Photos;
 import dev.thephonemod.media.Wallpaper;
 import dev.thephonemod.video.Clip;
 import dev.thephonemod.video.Recorder;
+import dev.thephonemod.video.codec.HdVideo;
 import java.awt.image.BufferedImage;
 import java.util.List;
 
@@ -21,51 +22,23 @@ abstract class CameraScreens extends ChatScreens {
     private boolean recordingOpen;
 
     void drawCamera(Gfx g) {
+        HdVideo.prepare();
         g.fill(this.sx, this.sy + 12, this.sx + this.sw, this.sy + 26, 1711276032);
         boolean selfie = Capture.selfie();
         boolean video = this.cameraVideo;
         boolean rec = Recorder.recording();
         String mode = (video ? "VIDEO" : "PHOTO") + (selfie ? " · SELFIE" : "");
-        this.centered(g, mode, this.sx + this.sw / 2, this.sy + 15, video ? 0xFFFF453A : 0xFFFFD60A);
+        this.centeredFit(g, mode, this.sx + this.sw / 2, this.sy + 15, this.sw - 36, 1.0F, video ? 0xFFFF453A : 0xFFFFD60A);
         if (!rec) {
             this.hit(this.sx + 20, this.sy + 12, this.sx + this.sw - 20, this.sy + 26, () -> {
                 this.cameraVideo = !this.cameraVideo;
-                this.toast(this.cameraVideo ? "Video: records up to " + Recorder.maxSeconds() + " seconds for Mine" : "Photo");
+                this.toast(this.cameraVideo ? "Video: records up to " + Recorder.maxSeconds() / 60 + " minutes" : "Photo");
             });
         }
 
         this.iconButton(g, Icons.BACK, this.sx + 8, this.sy + 19, 9, -1, this::goBack);
         String[] rot = Config.photoPortrait ? Icons.ROTATE : rotateGlyph(Icons.ROTATE);
         this.iconButton(g, rot, this.sx + this.sw - 10, this.sy + 19, 10, 0xFFFFD60A, this::togglePhotoShape);
-        if (video) {
-            if (rec) {
-                this.centeredScaled(
-                    g, String.format("● %.1fs / %ds", Recorder.seconds(), Recorder.maxSeconds()), this.sx + this.sw / 2, this.sy + 28, 0.6F, 0xFFFF453A
-                );
-            } else {
-                String t = "Sound: " + (Config.mineSound == 0 ? "off" : (Config.mineSound == 1 ? "game" : "game + mic"));
-                int tw = Math.round(this.font().width(t) * 0.6F) + 8;
-                roundRect(g, this.sx + this.sw / 2 - tw / 2, this.sy + 26, tw, 9, 4, -2013265920);
-                this.centeredScaled(g, t, this.sx + this.sw / 2, this.sy + 28, 0.6F, Config.mineSound == 0 ? -855638017 : 0xFF7CF29A);
-                this.hit(
-                    this.sx + this.sw / 2 - tw / 2,
-                    this.sy + 25,
-                    this.sx + this.sw / 2 + tw / 2,
-                    this.sy + 36,
-                    () -> {
-                        Config.mineSound = (Config.mineSound + 1) % 3;
-                        Config.save();
-                        this.toast(
-                            Config.mineSound == 0
-                                ? "Videos record no sound"
-                                : (Config.mineSound == 1 ? "Videos keep the game's sounds" : "Videos keep the game's sounds and your microphone")
-                        );
-                    }
-                );
-            }
-        } else {
-        }
-
         int gy1 = this.sy + 26;
         int gy2 = this.sy + this.sh - 50;
         g.fill(this.sx, gy1, this.sx + this.sw, gy2, 0xFF000000);
@@ -86,6 +59,46 @@ abstract class CameraScreens extends ChatScreens {
                 Config.put("camera.size", (Capture.photoSize() + 1) % Capture.PHOTO_NAMES.length);
                 this.toast(Capture.photoSize() == 3 ? "Photos are as big as the game window" : Capture.PHOTO_NAMES[Capture.photoSize()] + " photos, whatever size your window is");
             });
+        }
+
+        if (video) {
+            if (rec) {
+                this.centeredScaled(
+                    g, "● " + duration((int)Recorder.seconds()), this.sx + this.sw / 2, this.sy + 28, 0.6F, 0xFFFF453A
+                );
+            } else {
+                String q = Recorder.quality();
+                if (q != null) {
+                    int qw = Math.round(this.font().width(q) * 0.6F) + 8;
+                    int qx = this.sx + this.sw / 2 - qw / 2;
+                    roundRect(g, qx, this.sy + 38, qw, 9, 4, 0x88000000);
+                    this.centeredScaled(g, q, this.sx + this.sw / 2, this.sy + 40, 0.6F, -1);
+                    this.hit(qx - 3, this.sy + 37, qx + qw + 3, this.sy + 48, () -> {
+                        Config.put("camera.video", (Recorder.sizeChosen() + 1) % Recorder.SIZES.length);
+                        this.toast("Videos record in " + Recorder.SIZES[Recorder.sizeChosen()]);
+                    });
+                }
+
+                String t = "Sound: " + (Config.mineSound == 0 ? "off" : (Config.mineSound == 1 ? "game" : "game + mic"));
+                int tw = Math.round(this.font().width(t) * 0.6F) + 8;
+                roundRect(g, this.sx + this.sw / 2 - tw / 2, this.sy + 26, tw, 9, 4, -2013265920);
+                this.centeredScaled(g, t, this.sx + this.sw / 2, this.sy + 28, 0.6F, Config.mineSound == 0 ? -855638017 : 0xFF7CF29A);
+                this.hit(
+                    this.sx + this.sw / 2 - tw / 2,
+                    this.sy + 25,
+                    this.sx + this.sw / 2 + tw / 2,
+                    this.sy + 36,
+                    () -> {
+                        Config.mineSound = (Config.mineSound + 1) % 3;
+                        Config.save();
+                        this.toast(
+                            Config.mineSound == 0
+                                ? "Videos record no sound"
+                                : (Config.mineSound == 1 ? "Videos keep the game's sounds" : "Videos keep the game's sounds and your microphone")
+                        );
+                    }
+                );
+            }
         }
 
         for (int i = 1; i < 3; i++) {
@@ -331,7 +344,7 @@ abstract class CameraScreens extends ChatScreens {
         int vx = this.sx + (this.sw - vw) / 2;
         int vy = top + 2 + (btm - top - 4 - vh) / 2;
         if (p.prepare(false)) {
-            g.image(p.texture.id, vx, vy, vw, vh, 0, 0, p.w, p.h, p.w, p.h);
+            g.image(p.texture.id, vx, vy, vw, vh, 0, 0, p.texture.width, p.texture.height, p.texture.width, p.texture.height);
         } else {
             Images.LiveTexture t = ChatVideos.thumb(rel);
             if (t != null) {
@@ -341,14 +354,14 @@ abstract class CameraScreens extends ChatScreens {
             this.centeredScaled(g, p.failed ? "Couldn't play this video" : "Loading...", this.sx + this.sw / 2, vy + vh / 2, 0.7F, -1);
         }
 
-        if (p.paused && p.frames != null) {
+        if (p.paused && p.ready()) {
             circle(g, this.sx + this.sw / 2, vy + vh / 2, 10, -1728053248);
             Icons.centered(g, Icons.PLAY, this.sx + this.sw / 2 + 1, vy + vh / 2, 11.0F, -1);
         }
 
         this.hit(vx, vy, vx + vw, vy + vh, () -> p.paused = !p.paused);
         g.fill(vx, vy + vh - 1, vx + Math.round(vw * p.progress()), vy + vh, -855638017);
-        if (p.frames != null) {
+        if (p.ready()) {
             int at = Math.round(p.progress() * p.seconds());
             int len = Math.max(1, Math.round(p.seconds()));
             g.textScaled(at / 60 + ":" + String.format("%02d", at % 60) + " / " + len / 60 + ":" + String.format("%02d", len % 60), vx + 3, vy + vh - 9, 0.6F, -570425345);
@@ -356,13 +369,10 @@ abstract class CameraScreens extends ChatScreens {
 
         int bw = (this.sw - 15) / 2;
         int by = this.sy + this.sh - 28;
-        this.button(g, this.sx + 5, by, bw, 16, "Edit", p.clip == null ? 0xFF3A3A42 : 0xFF2F7CF6, -1, () -> {
-            if (p.clip != null) {
-                Clip c = p.clip;
-                this.stopGalleryVideo();
-                this.openEditor(c);
-            }
-        });
+        this.button(g, this.sx + 5, by, bw, 16, p.opening >= 0 ? "Opening " + p.opening + "%" : "Edit", p.canEdit() ? 0xFF2F7CF6 : 0xFF3A3A42, -1, () -> p.edit(c -> {
+            this.stopGalleryVideo();
+            this.openEditor(c);
+        }));
         this.button(g, this.sx + 10 + bw, by, bw, 16, this.confirmDelete ? "Sure?" : "Delete", this.confirmDelete ? 0xFFFF3B30 : 0xFF3A3A42, -1, () -> {
             if (!this.confirmDelete) {
                 this.confirmDelete = true;

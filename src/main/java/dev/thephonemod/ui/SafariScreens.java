@@ -111,31 +111,31 @@ abstract class SafariScreens extends SafariSheets {
         }
     }
 
-    boolean webWideShowing() {
-        return this.app == PhoneUiBase.App.WEB && Compat.phoneOpen() && (this.webWide || Safari.front().full);
+    private boolean wasFull;
+    private boolean turnedBefore;
+
+    @Override
+    boolean webFull() {
+        return this.app == PhoneUiBase.App.WEB && Safari.front().full;
     }
 
     @Override
-    boolean flatOverlay() {
-        return super.flatOverlay() || this.webWideShowing();
+    boolean webWide() {
+        return this.app == PhoneUiBase.App.WEB && (this.phoneAcross() || Safari.front().full);
     }
 
-    @Override
-    void drawFlatOverlay(Gfx g) {
-        if (!this.webWideShowing()) {
-            super.drawFlatOverlay(g);
-            return;
+    // a page that goes full screen turns the phone, like a video does
+    private void turnForPage(boolean full) {
+        if (full != this.wasFull) {
+            if (full) {
+                this.turnedBefore = this.phoneTurned;
+                this.phoneTurned = true;
+            } else {
+                this.phoneTurned = this.turnedBefore;
+            }
+
+            this.wasFull = full;
         }
-
-        boolean full = Safari.front().full;
-        int m = full ? 0 : 8;
-        g.fill(0, 0, g.width(), g.height(), full ? 0xFF000000 : 0xB0000000);
-        this.sx = m;
-        this.sy = m;
-        this.sw = g.width() - m * 2;
-        this.sh = g.height() - m * 2;
-        this.drawWeb(g);
-        this.drawToast(g);
     }
 
     int statusInk() {
@@ -185,15 +185,17 @@ abstract class SafariScreens extends SafariSheets {
     }
 
     private boolean topBar() {
-        return this.webWide || Config.opt("safari.bar", "bottom").equals("top");
+        return this.webWide() || Config.opt("safari.bar", "bottom").equals("top");
     }
 
     void drawWeb(Gfx g) {
         this.beginFrame();
         Tab t = Safari.front();
-        boolean wide = this.webWideShowing();
-        this.k = wide ? 1.2F : Mth.clamp(this.sw / 104.0F, 0.9F, 1.35F);
+        boolean wide = this.webWide();
+        float narrow = Math.min(this.sw, this.sh);
+        this.k = Mth.clamp(narrow / 104.0F, 0.9F, 1.35F);
         this.followTab(t);
+        this.turnForPage(t.full);
         Tab front = t;
         boolean full = t.full;
         float stat = wide ? 0.0F : 12.0F;
@@ -218,13 +220,8 @@ abstract class SafariScreens extends SafariSheets {
         float foot = Mth.lerp(up, footDown, footUp);
         this.barTop = this.sy + this.sh - foot;
         double sharp;
-        if (wide) {
-            sharp = Math.max(1.0, Math.round(Minecraft.getInstance().getWindow().getHeight() / 1100.0));
-            this.u = (float)(sharp / Symbols.ps);
-        } else {
-            this.u = (float)(this.sw / WIDE);
-            sharp = this.u * Symbols.ps;
-        }
+        this.u = (float)(narrow / WIDE);
+        sharp = this.u * Symbols.ps;
 
         Safari.shape(this.pw / this.u, this.ph / this.u, sharp);
         Safari.frame();
@@ -611,10 +608,8 @@ abstract class SafariScreens extends SafariSheets {
         boolean wants = t.page != null && t.page.editing != 0 && this.line == null && !this.covered(t) && Compat.phoneOpen();
         if (wants && this.focused == null) {
             this.focused = this.webKeys;
-        } else if (!wants && this.line == null && this.focused == this.webKeys && !this.webWide) {
+        } else if (!wants && this.line == null && this.focused == this.webKeys) {
             this.focused = null;
-        } else if (this.webWide && this.focused == null && Compat.phoneOpen()) {
-            this.focused = this.webKeys;
         }
     }
 
@@ -624,7 +619,7 @@ abstract class SafariScreens extends SafariSheets {
 
     private void followScroll(Tab t) {
         WebPage p = t.page;
-        if (p == null || t.blank() || this.webWide) {
+        if (p == null || t.blank()) {
             this.barsUp = true;
             return;
         }
@@ -794,7 +789,7 @@ abstract class SafariScreens extends SafariSheets {
             }
         }, () -> this.pastMenu(t, false));
         float r = this.sx + this.sw - 10.0F * this.k;
-        this.tool(g, "shrink", r, cy, sz, on, this::leaveWide, null);
+        this.tool(g, "rotate", r, cy, sz, on, this::rotatePhone, null);
         this.tool(g, "tabs", r - gap, cy, sz, on, () -> this.openOverview(true), () -> this.tabsMenu(t));
         this.tool(g, "plus", r - gap * 2.0F, cy, sz, on, () -> this.newTab(t.secret), null);
         this.tool(g, "share", r - gap * 3.0F, cy, sz, t.blank() ? this.faint() : on, () -> {
@@ -817,11 +812,6 @@ abstract class SafariScreens extends SafariSheets {
         }
     }
 
-    void leaveWide() {
-        this.webWide = false;
-        this.typeIn(null);
-    }
-
     private boolean canBack(Tab t) {
         return t.canGo(true) || t.from != null && Safari.all().contains(t.from) && !t.blank();
     }
@@ -836,14 +826,14 @@ abstract class SafariScreens extends SafariSheets {
 
     private void drawPill(Gfx g, Tab t, float x, float y, float w, float h, float up) {
         float shift = this.carry.value();
-        int bar = this.topBar() && !this.webWide ? this.statusColor() : this.barColor();
+        int bar = this.topBar() && !this.webWide() ? this.statusColor() : this.barColor();
         boolean light = bright(bar);
         int ink = light ? 0xFF000000 : 0xFFFFFFFF;
         int soft = light ? 0xFF6E6E73 : 0xFFA0A0A6;
         float a = Math.max(0.0F, (up - 0.25F) / 0.75F);
         float px = x + shift;
         if (up > 0.02F) {
-            int c = this.topBar() && !this.webWide && !t.blank() ? (light ? 0x16000000 : 0x2AFFFFFF) : this.pillColor();
+            int c = this.topBar() && !this.webWide() && !t.blank() ? (light ? 0x16000000 : 0x2AFFFFFF) : this.pillColor();
             if (light && !this.topBar()) {
                 Symbols.round(g, px - 0.3F, y - 0.1F, w + 0.6F, h + 0.9F, 4.6F * this.k, alpha(0x1E000000, a));
             }
@@ -1135,7 +1125,7 @@ abstract class SafariScreens extends SafariSheets {
     private void drawEditing(Gfx g, Tab t, float stat, boolean top) {
         this.modal(() -> {
         });
-        float home = this.webWideShowing() ? 0.0F : 7.0F;
+        float home = this.webWide() ? 0.0F : 7.0F;
         float x = this.sx;
         float w = this.sw;
         int paper = this.startColor(t);
@@ -1154,7 +1144,7 @@ abstract class SafariScreens extends SafariSheets {
         }
 
         this.editRows.clear();
-        float room = this.webWideShowing() ? Math.min(w, 300.0F) : w;
+        float room = this.webWide() ? Math.min(w, 300.0F) : w;
         float lx = x + (w - room) / 2.0F;
         if (fresh) {
             this.editPick = -1;
@@ -1722,7 +1712,7 @@ abstract class SafariScreens extends SafariSheets {
         this.chosenMenu = false;
         this.chosenFrom = 0;
         float edge = 5.0F * this.k;
-        if (!this.webWideShowing() && x < this.sx + edge && this.canBack(t) || !this.webWideShowing() && x > this.sx + this.sw - edge && t.canGo(false)) {
+        if (!this.webWide() && x < this.sx + edge && this.canBack(t) || !this.webWide() && x > this.sx + this.sw - edge && t.canGo(false)) {
             this.press = Press.EDGE;
             this.slideTo = 0;
             return true;
@@ -2314,15 +2304,7 @@ abstract class SafariScreens extends SafariSheets {
         if (t.page != null && t.page.editing != 0) {
             t.page.ask("document.activeElement&&document.activeElement.blur()", null);
             t.page.editing = 0;
-            if (!this.webWide) {
-                this.focused = null;
-            }
-
-            return true;
-        }
-
-        if (this.webWide) {
-            this.leaveWide();
+            this.focused = null;
             return true;
         }
 
@@ -2342,7 +2324,6 @@ abstract class SafariScreens extends SafariSheets {
         } else if (this.canBack(t)) {
             this.goBackIn(t);
         } else {
-            this.webWide = false;
             super.goBack();
         }
     }
@@ -2351,7 +2332,6 @@ abstract class SafariScreens extends SafariSheets {
     void onLeave(PhoneUiBase.App from) {
         super.onLeave(from);
         if (from == PhoneUiBase.App.WEB) {
-            this.webWide = false;
             this.closePanels(true);
             this.stopFinding();
             this.overview.snap(0.0F);
@@ -2363,6 +2343,8 @@ abstract class SafariScreens extends SafariSheets {
             if (t.full) {
                 this.leaveFull();
             }
+
+            this.turnForPage(false);
         }
     }
 }

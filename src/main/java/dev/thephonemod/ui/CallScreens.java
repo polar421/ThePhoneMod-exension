@@ -117,7 +117,7 @@ abstract class CallScreens extends PhoneUiBase {
                     Icons.centered(
                         g, l.group ? Icons.GROUP : (l.video ? Icons.VIDEO : Icons.PHONE), this.sx + 10, y + rowH / 2.0F, 8.0F, l.missed ? 0xFFFF3B30 : 0xFF9A9AA4
                     );
-                    g.text(this.ellipsize(l.group ? l.name : PhoneData.nick(l.peer, l.name), this.sw - 46), this.sx + 18, y + 2, l.missed ? 0xFFFF3B30 : -1);
+                    g.text(l.group ? this.ellipsize(l.name, this.sw - 46) : this.crowned(l.peer, PhoneData.nick(l.peer, l.name), this.sw - 46), this.sx + 18, y + 2, l.missed ? 0xFFFF3B30 : -1);
                     String sub = (l.group ? (l.video ? "Group video" : "Group call") : (l.video ? "Video" : "Call"))
                         + " · "
                         + (l.missed ? "Missed" : (l.seconds > 0 ? duration(l.seconds) : (l.outgoing ? "No answer" : "Declined")));
@@ -272,7 +272,7 @@ abstract class CallScreens extends PhoneUiBase {
             dw = Math.max(1, Math.round(h * src));
         }
 
-        g.image(t.id, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh, 0, 0, t.width, t.height, t.width, t.height);
+        t.draw(g, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh, 0, 0, t.width, t.height);
     }
 
     static void cover(Gfx g, Images.LiveTexture t, int x, int y, int w, int h) {
@@ -290,7 +290,7 @@ abstract class CallScreens extends PhoneUiBase {
             v = (t.height - rh) / 2;
         }
 
-        g.image(t.id, x, y, w, h, u, v, rw, rh, t.width, t.height);
+        t.draw(g, x, y, w, h, u, v, rw, rh);
     }
 
     static void show(Gfx g, Images.LiveTexture t, int x, int y, int w, int h) {
@@ -373,12 +373,13 @@ abstract class CallScreens extends PhoneUiBase {
             if (!videoActive) {
                 if (remoteVideo) {
                     g.fill(this.sx, this.sy + 12, this.sx + this.sw, this.sy + 34, 1711276032);
-                    g.text("§l" + this.ellipsize(calls.nameOf(main), this.sw - 12), this.sx + 6, this.sy + 14, -1);
+                    g.text(this.crownedBold(main, calls.nameOf(main), this.sw - 12), this.sx + 6, this.sy + 14, -1);
                     String sub = (grp ? calls.title() + " · " : "") + this.callLine(calls);
                     g.textScaled(this.ellipsize(sub, (int)((this.sw - 12) / 0.75F)), this.sx + 6, this.sy + 25, 0.75F, 0xFFDDDDDD);
                 } else {
                     int ry = this.sy + this.sh / 3 - 8;
                     String bigName;
+                    UUID bigWho = null;
                     if (!active && grp) {
                         circle(g, cx, ry, 22, avatarColor(calls.groupId()));
                         Icons.centered(g, Icons.GROUP, cx, ry, 26.0F, -1);
@@ -398,9 +399,10 @@ abstract class CallScreens extends PhoneUiBase {
                         }
 
                         bigName = who != null ? whoName : calls.title();
+                        bigWho = who;
                     }
 
-                    this.centeredScaled(g, this.ellipsize(bigName, (int)((this.sw - 10) / 1.5F)), cx, ry + 30, 1.5F, -1);
+                    this.centeredScaled(g, this.crowned(bigWho, bigName, (int)((this.sw - 10) / 1.5F)), cx, ry + 30, 1.5F, -1);
 
                     String sub = switch (st) {
                         case INCOMING -> grp ? calls.ringPeerName() + " is calling" : (calls.video() ? "FaceTime Video..." : "FaceTime Audio...");
@@ -718,7 +720,7 @@ abstract class CallScreens extends PhoneUiBase {
         sub = (sub.isEmpty() ? "" : sub + " · ") + this.callLine(calls);
         boolean pairCall = people.size() == 1;
         int buttonsW = pairCall ? 34 : 50;
-        g.text("§l" + this.ellipsize(heading == null ? "" : heading, this.sw - 12 - buttonsW - (pinned != null && !grid ? 10 : 0)), this.sx + 6, top + 2, -1);
+        g.text(this.crownedBold(grid || me.equals(focus) ? null : focus, heading == null ? "" : heading, this.sw - 12 - buttonsW - (pinned != null && !grid ? 10 : 0)), this.sx + 6, top + 2, -1);
         if (pinned != null && !grid && !pairCall && pinned.equals(focus)) {
             int tw = Math.min(this.font().width("§l" + this.ellipsize(heading == null ? "" : heading, this.sw - 12 - buttonsW - 10)), this.sw - 12 - buttonsW - 10);
             Icons.draw(g, Icons.PIN, this.sx + 8 + tw, top + 2, 8.0F, 0xFF2F7CF6);

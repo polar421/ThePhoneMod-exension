@@ -3,6 +3,8 @@ package dev.thephonemod.media;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.thephonemod.Perf;
 import dev.thephonemod.compat.Compat;
+import dev.thephonemod.ui.Gfx;
+import dev.thephonemod.video.codec.VideoKit;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -10,6 +12,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
 import java.util.Iterator;
 import java.util.Locale;
 import javax.imageio.IIOImage;
@@ -168,8 +172,17 @@ public final class Images {
         public final Object id;
         private Object texture;
         private volatile LiveTexture.Frame pending;
+        private Raw raw;
+        private final ArrayDeque<ByteBuffer> spare = new ArrayDeque<>();
+        private Object direct;
+        private int[] part;
+        private int directWide;
+        private int directHigh;
+        private int[] shown;
         public int width;
         public int height;
+        private int wide;
+        private int high;
         private final boolean smooth;
         private final boolean alpha;
 
@@ -204,8 +217,80 @@ public final class Images {
             this.pending = new LiveTexture.Frame(px, w, h);
         }
 
+        public ByteBuffer room(int w, int h) {
+            int need = w * h * 4 + VideoKit.SPARE;
+            synchronized (this.spare) {
+                for (ByteBuffer b; (b = this.spare.pollFirst()) != null; ) {
+                    if (b.capacity() == need) {
+                        return b;
+                    }
+                }
+            }
+
+            return VideoKit.room(w, h);
+        }
+
+        public void showRaw(ByteBuffer rgba, int w, int h) {
+            synchronized (this.spare) {
+                if (this.raw != null) {
+                    this.spare.addLast(this.raw.px());
+                }
+
+                this.raw = new Raw(rgba, w, h);
+            }
+        }
+
+        public void showDirect(Object from, int[] part, int w, int h) {
+            this.pending = null;
+            this.direct = from;
+            this.part = part;
+            this.directWide = w;
+            this.directHigh = h;
+            this.width = part[2];
+            this.height = part[3];
+        }
+
+        public void draw(Gfx g, int x, int y, int w, int h, int u, int v, int rw, int rh) {
+            if (this.direct != null) {
+                g.camera(this.direct, x, y, w, h, this.part[0] + u, this.part[1] + v, rw, rh, this.directWide, this.directHigh);
+            } else {
+                g.image(this.id, x, y, w, h, u, v, rw, rh, this.width, this.height);
+            }
+        }
+
+        private void fit(int w, int h) {
+            this.direct = null;
+            if (this.texture == null || w != this.wide || h != this.high) {
+                this.release();
+                this.texture = Compat.createTexture(this.id, w, h, this.smooth);
+                this.wide = w;
+                this.high = h;
+            }
+
+            this.width = w;
+            this.height = h;
+        }
+
+        public void show(int[] argb, int w, int h) {
+            this.fit(w, h);
+            if (this.shown == null || this.shown.length != argb.length) {
+                this.shown = new int[argb.length];
+            }
+
+            int solid = this.alpha ? 0 : 0xFF000000;
+
+            for (int i = 0; i < argb.length; i++) {
+                int c = argb[i];
+                this.shown[i] = solid | c & 0xFF00FF00 | (c & 0xFF) << 16 | c >> 16 & 0xFF;
+            }
+
+            long t0 = System.nanoTime();
+            Compat.uploadTexture(this.texture, this.shown, w, h);
+            Perf.upload(System.nanoTime() - t0);
+        }
+
         public boolean hasImage() {
-            return this.texture != null || this.pending != null;
+            return this.texture != null || this.pending != null || this.direct != null || this.raw != null;
         }
 
         public boolean prepare() {
@@ -214,23 +299,39 @@ public final class Images {
                 this.pending = null;
                 int w = img.w();
                 int h = img.h();
-                if (this.texture == null || w != this.width || h != this.height) {
-                    this.release();
-                    this.texture = Compat.createTexture(this.id, w, h, this.smooth);
-                    this.width = w;
-                    this.height = h;
-                }
-
+                this.fit(w, h);
                 long t0 = System.nanoTime();
                 Compat.uploadTexture(this.texture, img.abgr(), w, h);
                 Perf.upload(System.nanoTime() - t0);
             }
 
-            return this.texture != null;
+            Raw r;
+            synchronized (this.spare) {
+                r = this.raw;
+                this.raw = null;
+            }
+
+            if (r != null) {
+                this.fit(r.w(), r.h());
+                long t0 = System.nanoTime();
+                Compat.uploadTexture(this.texture, r.px(), r.w(), r.h());
+                Perf.upload(System.nanoTime() - t0);
+                synchronized (this.spare) {
+                    this.spare.addLast(r.px());
+                }
+            }
+
+            return this.texture != null || this.direct != null;
         }
 
         public void clear() {
             this.pending = null;
+            this.direct = null;
+            synchronized (this.spare) {
+                this.raw = null;
+                this.spare.clear();
+            }
+
             this.release();
         }
 
@@ -239,6 +340,9 @@ public final class Images {
                 Compat.releaseTexture(this.id);
                 this.texture = null;
             }
+        }
+
+        private record Raw(ByteBuffer px, int w, int h) {
         }
 
         private record Frame(int[] abgr, int w, int h) {

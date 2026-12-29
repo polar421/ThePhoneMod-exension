@@ -9,6 +9,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexSorting;
+import dev.thephonemod.mixin.RenderTargetAccessor;
 import dev.thephonemod.ui.Gfx;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -110,6 +111,46 @@ public final class Gpu {
         }
     }
 
+    public static boolean ownSize() {
+        return !Minecraft.useShaderTransparency();
+    }
+
+    static void copy(RenderTarget from, RenderTarget to) {
+        int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, from.frameBufferId);
+        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, to.frameBufferId);
+        GlStateManager._glBlitFrameBuffer(0, 0, to.width, to.height, 0, 0, to.width, to.height, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+        // the sky has no alpha in the game's picture
+        GlStateManager._disableScissorTest();
+        GlStateManager._colorMask(false, false, false, true);
+        GlStateManager._clearColor(0.0F, 0.0F, 0.0F, 1.0F);
+        GlStateManager._clear(GL11.GL_COLOR_BUFFER_BIT, false);
+        GlStateManager._colorMask(true, true, true, true);
+        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
+        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
+    }
+
+    static void swap(RenderTarget a, RenderTarget b) {
+        RenderTargetAccessor one = (RenderTargetAccessor)a;
+        RenderTargetAccessor two = (RenderTargetAccessor)b;
+        int[] was = {a.frameBufferId, a.getColorTextureId(), a.getDepthTextureId(), a.width, a.height, a.viewWidth, a.viewHeight};
+        a.frameBufferId = b.frameBufferId;
+        one.thephonemod$setColor(b.getColorTextureId());
+        one.thephonemod$setDepth(b.getDepthTextureId());
+        a.width = b.width;
+        a.height = b.height;
+        a.viewWidth = b.viewWidth;
+        a.viewHeight = b.viewHeight;
+        b.frameBufferId = was[0];
+        two.thephonemod$setColor(was[1]);
+        two.thephonemod$setDepth(was[2]);
+        b.width = was[3];
+        b.height = was[4];
+        b.viewWidth = was[5];
+        b.viewHeight = was[6];
+    }
+
     public static final class Pixels {
         private final long size;
         private int buffer;
@@ -147,6 +188,23 @@ public final class Gpu {
             GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
             GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, was);
             COPIES.addLast(new Copy(GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0), then));
+        }
+
+        public ByteBuffer open(long bytes) {
+            GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, this.buffer);
+            ByteBuffer b = GL30.glMapBufferRange(GL21.GL_PIXEL_PACK_BUFFER, 0L, bytes, GL30.GL_MAP_READ_BIT);
+            GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
+            if (b == null) {
+                throw new IllegalStateException("Could not read the picture back");
+            }
+
+            return b;
+        }
+
+        public void done() {
+            GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, this.buffer);
+            GL15.glUnmapBuffer(GL21.GL_PIXEL_PACK_BUFFER);
+            GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
         }
 
         public int[] read(int cnt) {

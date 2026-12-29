@@ -13,6 +13,8 @@ public interface Gfx {
 
     void image(Object tex, int x, int y, int w, int h, int u, int v, int rw, int rh, int texW, int texH);
 
+    void camera(Object tex, int x, int y, int w, int h, int u, int v, int rw, int rh, int texW, int texH);
+
     void stamp(Object texture, float x, float y, float w, float h, int u, int v, int regionW, int regionH, int textureW, int textureH, int argb);
 
     void push(float x, float y, float scale);

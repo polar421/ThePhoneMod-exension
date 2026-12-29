@@ -1,18 +1,23 @@
 package dev.thephonemod.media;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.Window;
 import dev.thephonemod.Config;
 import dev.thephonemod.HandPhone;
 import dev.thephonemod.Perf;
 import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.call.CallManager;
+import dev.thephonemod.call.CallVideo;
 import dev.thephonemod.call.VideoPace;
+import dev.thephonemod.compat.CameraView;
 import dev.thephonemod.compat.Compat;
+import dev.thephonemod.compat.Gpu;
 import dev.thephonemod.compat.PhoneSounds;
 import dev.thephonemod.games.Rewards;
 import dev.thephonemod.live.Mitch;
 import dev.thephonemod.proto.Proto;
 import dev.thephonemod.video.Recorder;
+import dev.thephonemod.video.codec.HdVideo;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -43,6 +48,8 @@ public final class Capture {
     private static boolean photoArmed;
     private static long nextLive;
     private static volatile long lastSent;
+    private static long nextSend;
+    private static long nextShare;
     public static volatile int framesDone;
     public static long flashUntil;
     private static boolean selfie;
@@ -53,6 +60,9 @@ public final class Capture {
     private static int[] passRestoreSize;
     public static final Images.LiveTexture selfView = new Images.LiveTexture("self_view", true);
     private static float extraMs = 6.0F;
+    private static boolean sharper;
+    private static boolean ownSize;
+    private static boolean directBroken;
     private static float zoom = 1.0F;
     private static volatile boolean frameErrorLogged;
     private static long passStart;
@@ -117,11 +127,38 @@ public final class Capture {
     }
 
     private static boolean needsExtra() {
-        return selfie || !Minecraft.getInstance().options.getCameraType().isFirstPerson() || Shaders.active();
+        return selfie || !Minecraft.getInstance().options.getCameraType().isFirstPerson() || Shaders.active() || sharper();
+    }
+
+    private static boolean sharper() {
+        Minecraft mc = Minecraft.getInstance();
+        int have = mc.getWindow().getHeight();
+        if (Shaders.active() || !Gpu.ownSize()) {
+            sharper = false;
+        } else if (Recorder.recording()) {
+            sharper = Recorder.hdHeight() > have * 1.05F;
+        } else if (CallVideo.sending() && CallVideo.size().hdHeight > have * 1.05F) {
+            sharper = sharper ? extraMs < 9.0F && mc.getFps() > 50 : extraMs < 6.5F && mc.getFps() > 75;
+        } else {
+            sharper = false;
+        }
+
+        return sharper;
+    }
+
+    private static int[] passSize() {
+        int have = Minecraft.getInstance().getWindow().getHeight();
+        int h = Recorder.recording() && Recorder.hdHeight() > 0 ? Recorder.hdHeight() : Math.max(640, Math.min(1920, have * 6 / 5));
+        if (!Recorder.recording() && CallVideo.sending()) {
+            h = Math.max(960, CallVideo.size().hdHeight);
+        }
+
+        h &= ~15;
+        return new int[]{h * 9 / 16 & ~1, h};
     }
 
     private static float liveRate() {
-        float want = Recorder.recording() ? Math.max(30, Recorder.spec().fps()) : Math.max(Config.videoFps, Config.num("camera.fps", 60));
+        float want = Recorder.recording() ? Math.max(30, Recorder.fps()) : Math.max(Config.videoFps, Config.num("camera.fps", 60));
         return needsExtra() ? Math.min(want, Math.max(10.0F, 350.0F / Math.max(1.0F, extraMs))) : want;
     }
 
@@ -146,7 +183,7 @@ public final class Capture {
         }
 
         float f = frontPass ? (Config.selfieFov > 0 ? Config.selfieFov : AUTO_FOV) : game;
-        if (zoom > 1.0F && (photoPass || frontPass)) {
+        if (zoom > 1.0F && (photoPass || frontPass || ownSize)) {
             f = (float)Math.toDegrees(2.0 * Math.atan(Math.tan(Math.toRadians(f) / 2.0) / zoom));
         }
 
@@ -183,11 +220,28 @@ public final class Capture {
             }
         } else {
             markLive();
+            if (!Shaders.active() && Gpu.ownSize()) {
+                Window win = mc.getWindow();
+                int[] size = passSize();
+                passRestoreSize = new int[]{win.getWidth(), win.getHeight()};
+                ownSize = true;
+                CameraView.begin(size[0], size[1]);
+                win.setWidth(size[0]);
+                win.setHeight(size[1]);
+            }
         }
     }
 
     public static void endSelfiePass() {
         Minecraft mc = Minecraft.getInstance();
+        if (ownSize) {
+            ownSize = false;
+            mc.getWindow().setWidth(passRestoreSize[0]);
+            mc.getWindow().setHeight(passRestoreSize[1]);
+            passRestoreSize = null;
+            CameraView.end();
+        }
+
         if (passRestoreSize != null) {
             mc.getWindow().setWidth(passRestoreSize[0]);
             mc.getWindow().setHeight(passRestoreSize[1]);
@@ -220,6 +274,7 @@ public final class Capture {
             }
         } else if (!cameraOpen()) {
             CameraFeed.rest();
+            CameraView.rest();
         } else if (!needsExtra() && liveDue()) {
             markLive();
             live();
@@ -252,51 +307,85 @@ public final class Capture {
         long t0 = System.nanoTime();
 
         try {
+            RenderTarget from = Compat.mainTarget();
+            float closer = frontPass || ownSize ? 1.0F : zoom;
             List<CameraFeed.Sink> sinks = new ArrayList<>();
+            preview(from, 9.0F / 16.0F, closer, 540, 960, sinks);
             if (Recorder.due()) {
                 Recorder.markRequested();
-                sinks.add(new CameraFeed.Sink(Recorder.width(), Recorder.height(), Recorder::add));
+                int w = Recorder.width();
+                int h = Recorder.height();
+                sinks.add(new CameraFeed.Sink(CameraFeed.worker, s -> Recorder.add(s.argb(w, h))));
+            }
+
+            if (Recorder.hdDue()) {
+                sinks.add(new CameraFeed.Sink(CameraFeed.film, s -> Recorder.addHd(s.px, s.w, s.h)));
             }
 
             CallManager calls = ThePhoneMod.calls;
-            long call_id = calls.callId();
             boolean send = calls.state() == CallManager.State.ACTIVE && calls.video() && calls.cameraOn() && !calls.sharing();
-            boolean live = Mitch.streaming();
-            Config.VideoQuality chosen = calls.effectiveQuality();
-            Config.VideoQuality q = VideoPace.size(chosen);
-            boolean app = ThePhoneMod.ui().inCameraApp();
-            int w = app ? 540 : q.width;
-            int h = app ? 960 : q.height;
-            sinks.add(new CameraFeed.Sink(w, h, px -> {
-                selfView.setArgb(px, w, h);
-                framesDone++;
-            }));
-            long now = System.currentTimeMillis();
-            if ((send || live) && now - lastSent >= 1000L / Math.max(1, Config.videoFps) - 4L && VideoPace.room()) {
-                lastSent = now;
-                sinks.add(new CameraFeed.Sink(q.width, q.height, px -> send(px, q.width, q.height, chosen, chosen.jpegQuality, call_id, send, live)));
-            }
-
-            CameraFeed.grab(Compat.mainTarget(), 9.0F / 16.0F, frontPass ? 1.0F : zoom, sinks);
+            stream(sinks, calls.effectiveQuality(), 0.0F, send, Mitch.streaming(), false);
+            CameraFeed.grab(from, 9.0F / 16.0F, closer, sinks);
         } finally {
             Perf.capture(System.nanoTime() - t0);
         }
     }
 
+    private static void preview(RenderTarget from, float aspect, float closer, int w, int h, List<CameraFeed.Sink> sinks) {
+        int[] c = CameraFeed.crop(from, aspect, closer);
+        int have = Minecraft.getInstance().getWindow().getHeight();
+        if (c != null && !directBroken && (!ownSize || c[3] <= (passRestoreSize == null ? have : passRestoreSize[1]) * 1.35F)) {
+            try {
+                CameraView.take(from);
+                selfView.showDirect(CameraView.ID, c, from.width, from.height);
+                framesDone++;
+                return;
+            } catch (RuntimeException e) {
+                directBroken = true;
+                ThePhoneMod.LOG.warn("The Phone Mod: the camera preview can't use the graphics card directly", e);
+            }
+        }
+
+        sinks.add(new CameraFeed.Sink(CameraFeed.worker, s -> {
+            s.show(selfView, w, h);
+            framesDone++;
+        }));
+    }
+
+    private static void stream(List<CameraFeed.Sink> sinks, Config.VideoQuality chosen, float sharp, boolean send, boolean live, boolean wide) {
+        long call = ThePhoneMod.calls.callId();
+        long now = System.nanoTime();
+        boolean hd = send && CallVideo.sending();
+        if (hd && now >= nextSend - 2_000_000L && VideoPace.open()) {
+            long step = 1_000_000_000L / CallVideo.fps();
+            nextSend = now - nextSend > step ? now + step : nextSend + step;
+            sinks.add(new CameraFeed.Sink(CameraFeed.call, s -> CallVideo.picture(s.px, s.w, s.h, call, wide)));
+        }
+
+        boolean jpegs = send && !hd;
+        long ms = System.currentTimeMillis();
+        if ((jpegs || live) && ms - lastSent >= 1000L / Math.max(1, Math.min(30, Config.videoFps)) - 4L && (hd || VideoPace.room())) {
+            lastSent = ms;
+            Config.VideoQuality q = wide ? chosen : VideoPace.size(chosen);
+            int w = wide ? q.height : q.width;
+            int h = wide ? q.width : q.height;
+            float quality = sharp > 0.0F ? sharp : chosen.jpegQuality;
+            sinks.add(new CameraFeed.Sink(CameraFeed.worker, s -> send(s.argb(w, h), w, h, chosen, quality, call, jpegs, live)));
+        }
+    }
+
     public static void onScreenDrawn() {
         CallManager calls = ThePhoneMod.calls;
-        long now = System.currentTimeMillis();
-        if (calls.sharing() && !CameraFeed.busy() && now - lastSent >= 1000L / Math.max(1, Math.min(30, Config.videoFps)) - 4L && VideoPace.room()) {
-            lastSent = now;
-            long callId = calls.callId();
+        long now = System.nanoTime();
+        if (calls.sharing() && !CameraFeed.busy() && now >= nextShare - 1_500_000L) {
+            long step = 1_000_000_000L / Math.max(15, Config.videoFps);
+            nextShare = now - nextShare > step ? now + step : nextShare + step;
+            RenderTarget from = Compat.mainTarget();
             Config.VideoQuality q = calls.participants().size() > 2 ? Config.VideoQuality.HIGH : Config.VideoQuality.ULTRA;
-            int w = q.height;
-            int h = q.width;
-            CameraFeed.grab(Compat.mainTarget(), 16.0F / 9.0F, 1.0F, List.of(new CameraFeed.Sink(w, h, px -> {
-                selfView.setArgb(px, w, h);
-                framesDone++;
-                send(px, w, h, q, 0.7F, callId, true, false);
-            })));
+            List<CameraFeed.Sink> sinks = new ArrayList<>();
+            preview(from, 16.0F / 9.0F, 1.0F, 960, 540, sinks);
+            stream(sinks, q, 0.7F, true, false, true);
+            CameraFeed.grab(from, 16.0F / 9.0F, 1.0F, sinks);
         }
     }
 
@@ -331,11 +420,7 @@ public final class Capture {
     }
 
     public static float selfieReach() {
-        return fromHand() ? Math.max(0.3F, HandPhone.frontCamera()[0].length()) : Config.selfieDistance;
-    }
-
-    public static boolean fromHand() {
-        return Config.selfieFromHand && HandPhone.visible();
+        return Config.selfieDistance;
     }
 
     private static float runBlend(Entity e) {
@@ -372,7 +457,7 @@ public final class Capture {
             Vector3f[] front = HandPhone.frontCamera();
             Vector3f at = new Vector3f(front[0]);
             float len = at.length();
-            if (!fromHand() && len > 0.001F) {
+            if (len > 0.001F) {
                 at.mul(Config.selfieDistance / len);
             }
 

@@ -1,7 +1,9 @@
 package dev.thephonemod.games;
 
 import dev.thephonemod.Config;
+import dev.thephonemod.compat.Compat;
 import dev.thephonemod.net.CosmeticGrants;
+import dev.thephonemod.proto.Creators;
 import dev.thephonemod.proto.Proto;
 import java.awt.Color;
 import java.util.ArrayList;
@@ -225,6 +227,10 @@ public final class Cosmetics {
     }
 
     public static boolean owns(Item i) {
+        if (Creators.is(Compat.myId())) {
+            return true;
+        }
+
         if (signature(i)) {
             return CosmeticGrants.has(i.id());
         } else {

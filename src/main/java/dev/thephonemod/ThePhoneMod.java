@@ -27,6 +27,7 @@ import dev.thephonemod.net.Directory;
 import dev.thephonemod.net.Google;
 import dev.thephonemod.net.Mine;
 import dev.thephonemod.net.Moving;
+import dev.thephonemod.net.NearbyScreens;
 import dev.thephonemod.net.PhoneLooks;
 import dev.thephonemod.net.Presence;
 import dev.thephonemod.net.RelayClient;
@@ -40,6 +41,7 @@ import dev.thephonemod.ui.Notifications;
 import dev.thephonemod.ui.PhoneUi;
 import dev.thephonemod.video.GameSounds;
 import dev.thephonemod.video.Mp4;
+import dev.thephonemod.video.codec.HdVideo;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -158,6 +160,7 @@ public final class ThePhoneMod {
         AudioIO.watchdog();
         Share.tick();
         PhoneLooks.tick();
+        NearbyScreens.tick();
         data.tick();
         sendWaiting();
         ui.tick();
@@ -563,6 +566,14 @@ public final class ThePhoneMod {
                 }
                 case -73: {
                     PhoneLooks.onFrame(r);
+                    break;
+                }
+                case -83: {
+                    NearbyScreens.onWatchers(r);
+                    break;
+                }
+                case -84: {
+                    NearbyScreens.onScreen(r);
                     break;
                 }
                 case -72: {
@@ -980,6 +991,7 @@ public final class ThePhoneMod {
         lastStatus = null;
         Moving.onRelayReady();
         PhoneLooks.onRelayReady();
+        HdVideo.warmUp();
         presenceQuietUntil = System.currentTimeMillis() + 5000L;
         sendPrivacy();
         historyAdded = 0;

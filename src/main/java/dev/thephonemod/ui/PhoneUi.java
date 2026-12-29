@@ -10,24 +10,30 @@ import dev.thephonemod.compat.Compat;
 import dev.thephonemod.compat.Loader;
 import dev.thephonemod.compat.PhoneSounds;
 import dev.thephonemod.games.Battle;
+import dev.thephonemod.games.Bets;
 import dev.thephonemod.games.Cosmetics;
 import dev.thephonemod.live.Mitch;
 import dev.thephonemod.media.Capture;
 import dev.thephonemod.media.Photos;
+import dev.thephonemod.net.NearbyScreens;
 import dev.thephonemod.net.Presence;
 import dev.thephonemod.net.RelayClient;
 import dev.thephonemod.tools.Alarms;
+import dev.thephonemod.web.Safari;
+import dev.thephonemod.web.Tab;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.world.entity.HumanoidArm;
 
-public final class PhoneUi extends HomeScreens {
+public final class PhoneUi extends BetScreens {
     public final Notifications notifications = new Notifications();
     private static KeyMapping[] zoomKeys;
     private String hudHint;
@@ -70,7 +76,8 @@ public final class PhoneUi extends HomeScreens {
         PhoneUiBase.App.RUN,
         PhoneUiBase.App.SIEGE,
         PhoneUiBase.App.DIGGER,
-        PhoneUiBase.App.HOP_PLAY,
+        PhoneUiBase.App.HOP,
+        PhoneUiBase.App.BLOCKS,
         PhoneUiBase.App.CONNECT4_PLAY,
         PhoneUiBase.App.PURRZLE,
         PhoneUiBase.App.RHYTHM_PLAY,
@@ -104,7 +111,16 @@ public final class PhoneUi extends HomeScreens {
     );
 
     public void tick() {
+        if (Config.removed && this.app != PhoneUiBase.App.HOME) {
+            this.goHome();
+        }
+
+        if (this.phoneTurned && (this.app == PhoneUiBase.App.HOME || this.lockShowing())) {
+            this.phoneTurned = false;
+        }
+
         this.tickCovered();
+        Bets.tick(this.round());
         if (this.app == PhoneUiBase.App.CALL && ThePhoneMod.calls.state() == CallManager.State.NONE && ThePhoneMod.calls.ended() == null) {
             this.app = this.back.isEmpty() ? PhoneUiBase.App.HOME : this.back.pop();
         }
@@ -446,6 +462,9 @@ public final class PhoneUi extends HomeScreens {
             this.lastMouseX = (int)mx;
             this.lastMouseY = (int)my;
             this.pixelRelease();
+            if (this.touchRelease(mx, my)) {
+                return true;
+            }
         }
 
         if (button == 0 && this.webPressed()) {
@@ -503,6 +522,10 @@ public final class PhoneUi extends HomeScreens {
                     this.webMove(p[0], p[1]);
                 }
 
+                return true;
+            }
+
+            if (this.touchDrag(mx, my)) {
                 return true;
             }
 
@@ -566,7 +589,7 @@ public final class PhoneUi extends HomeScreens {
 
                 long before0 = System.nanoTime();
                 h.action().run();
-                if (!this.gameActive() && !PhoneSounds.since(before0)) {
+                if (!this.gameActive() && !this.onGameScreen() && !PhoneSounds.since(before0)) {
                     PhoneSounds.play(PhoneSounds.Kind.TAP);
                 }
 
@@ -595,7 +618,7 @@ public final class PhoneUi extends HomeScreens {
             return true;
         }
 
-        if (this.pixelWheel(amount) || this.tubeWheel(amount)) {
+        if (this.stageWheel(amount) || this.pixelWheel(amount) || this.tubeWheel(amount)) {
             return true;
         }
 
@@ -639,8 +662,16 @@ public final class PhoneUi extends HomeScreens {
 
     public boolean keyPressed(int key, int scancode, int modifiers) {
         Presence.active();
+        if (Config.removed && !ThePhoneMod.isOpenKey(key)) {
+            return true;
+        }
+
         if (this.locked() && !ThePhoneMod.isOpenKey(key)) {
             return this.lockKey(key);
+        }
+
+        if (this.betSheetKey(key)) {
+            return true;
         }
 
         if (this.focused == null && this.bindingAction < 0 && Keys.onPhoneKey(key, scancode)) {
@@ -685,9 +716,8 @@ public final class PhoneUi extends HomeScreens {
                 return true;
             }
 
-            if (this.focused != null || !this.catKey(key) && !this.rhythmKey(key)) {
-                if (this.focused != null
-                    || !this.snakeKey(key) && !this.flapKey(key) && !this.runKey(key) && !this.siegeKey(key) && !this.toolKey(key) && !this.diggerKey(key)) {
+            if (this.focused != null || !this.stageKey(key) && !this.rhythmKey(key)) {
+                if (this.focused != null || !this.toolKey(key)) {
                     if (this.gameActive() && key != 41 && !ThePhoneMod.isOpenKey(key)) {
                         return true;
                     }
@@ -898,7 +928,13 @@ public final class PhoneUi extends HomeScreens {
         }
 
         int y0 = (g.height() - H) / 2;
-        if (Cosmetics.equipped(Cosmetics.Slot.TOPPER) != null) {
+        if (this.phoneAcross()) {
+            int w = W;
+            W = H;
+            H = w;
+            x0 = Math.max(8, g.width() - W - 20);
+            y0 = (g.height() - H) / 2;
+        } else if (Cosmetics.equipped(Cosmetics.Slot.TOPPER) != null) {
             y0 = Math.min(y0 + 8, g.height() - H - Math.round(H * 0.1F) - 2);
         }
 
@@ -942,6 +978,13 @@ public final class PhoneUi extends HomeScreens {
         } else {
             this.hits.clear();
             this.onPhone = true;
+            boolean across = this.phoneAcross();
+            if (across) {
+                g.pushTurned(W, 0.0F);
+                int w = W;
+                W = H;
+                H = w;
+            }
 
             try {
                 if (HandPhone.handMode()) {
@@ -954,8 +997,35 @@ public final class PhoneUi extends HomeScreens {
                 }
             } finally {
                 this.onPhone = false;
+                if (across) {
+                    g.pop();
+                }
             }
         }
+
+        NearbyScreens.drawn(this.showable(), this.phoneAcross() || this.sidewaysVideo());
+    }
+
+    private static final Set<PhoneUiBase.App> SHOWN_TO_OTHERS = EnumSet.of(
+        App.HOME, App.CAMERA, App.STACKER, App.STACKER_PLAY, App.STACKER_KEYS, App.STACKER_BATTLE, App.SHOP, App.SNAKE, App.GAMES, App.FLAP, App.RUN,
+        App.SIEGE, App.VIDEOS, App.VIDEO, App.VIDEO_CHANNEL, App.VIDEO_SHORTS, App.YOUTUBE, App.YT_CHANNEL, App.YT_WATCH, App.YT_SHORTS, App.WEB,
+        App.CALC, App.CLOCK, App.CHESS, App.CHESS_PLAY, App.DIGGER, App.HOP, App.MITCH, App.MITCH_GO, App.MITCH_WATCH, App.MUSIC, App.MUSIC_NOW,
+        App.MINE, App.MINE_EDIT, App.SWEEPER, App.PIXEL, App.PIXEL_POST, App.PET, App.CONNECT4, App.CONNECT4_PLAY, App.SKETCH, App.SKETCH_PLAY,
+        App.PURRZLE, App.RHYTHM, App.RHYTHM_PLAY, App.RHYTHM_BOARD, App.RHYTHM_KEYS, App.CARDS, App.CARDS_PLAY, App.CARDS_DECK, App.GOALS
+    );
+    private static final Pattern PRIVATE_SITE = Pattern.compile("(?i)login|log-in|signin|sign-in|signup|account|auth|password|mail|bank|paypal|checkout|wallet|messages|/dm");
+
+    private boolean showable() {
+        if (!SHOWN_TO_OTHERS.contains(this.app) || this.focused != null || this.popup != null || this.locked() || this.lockShowing() || this.flatOverlay()) {
+            return false;
+        }
+
+        if (this.app == App.WEB) {
+            Tab t = Safari.front();
+            return t == null || !t.secret && !PRIVATE_SITE.matcher(t.url).find();
+        }
+
+        return true;
     }
 
     private void drawFrame(Gfx g, int x0, int y0, int W, int H) {
@@ -981,7 +1051,11 @@ public final class PhoneUi extends HomeScreens {
             this.drawSidewaysVideo(g);
         } else {
             if (!this.onPhone) {
-                this.drawCosmetics2D(g, x0, y0, W, H);
+                if (W > H) {
+                    roundRect(g, x0 - 3, y0 - 3, W + 6, H + 6, 8, 0xFF26262C);
+                } else {
+                    this.drawCosmetics2D(g, x0, y0, W, H);
+                }
             }
 
             Gfx plain = g;
@@ -998,6 +1072,11 @@ public final class PhoneUi extends HomeScreens {
 
             g = ui;
             Gfx page = ui;
+            if (Config.removed) {
+                this.drawRemoved(g);
+                return;
+            }
+
             this.homeFrame();
             if (this.lockCovers()) {
                 this.hits.clear();
@@ -1008,13 +1087,21 @@ public final class PhoneUi extends HomeScreens {
                 this.drawZoomOut(page);
             }
 
-            this.drawStatusBar(g);
-            int barW = this.sw / 3;
-            g.fill(this.sx + (this.sw - barW) / 2, this.sy + this.sh - 5, this.sx + (this.sw + barW) / 2, this.sy + this.sh - 3, this.homeInk());
-            this.hit(this.sx, this.sy + this.sh - 9, this.sx + this.sw, this.sy + this.sh, this::goHome);
+            if (!this.webWide()) {
+                this.drawStatusBar(g);
+            }
+
+            if (!this.webFull()) {
+                int barW = Math.min(this.sw, this.sh) / 3;
+                g.fill(this.sx + (this.sw - barW) / 2, this.sy + this.sh - 5, this.sx + (this.sw + barW) / 2, this.sy + this.sh - 3, this.homeInk());
+                int side = this.webWide() ? (this.sw - barW) / 2 - 6 : 0;
+                this.hit(this.sx + side, this.sy + this.sh - (side > 0 ? 7 : 9), this.sx + this.sw - side, this.sy + this.sh, this::goHome);
+            }
+
             this.drawToast(g);
             this.drawMenu(g);
             this.drawPopup(g);
+            this.drawBetSheet(g);
             if (this.lockShowing()) {
                 Gfx over = plain;
                 this.drawLock(over);
@@ -1023,6 +1110,21 @@ public final class PhoneUi extends HomeScreens {
                 }
             }
         }
+    }
+
+    private void drawRemoved(Gfx g) {
+        this.hits.clear();
+        int cx = this.sx + this.sw / 2;
+        int y = this.sy + this.sh / 2 - 34;
+        Icons.centered(g, Icons.SHIELD, cx, y, 22.0F, 0xFFFF6961);
+        this.centeredScaled(g, "§lYou were removed", cx, y + 18, 0.9F, -1);
+        for (String l : this.wrap("The creators of The Phone Mod took away your access. If you think that's a mistake, ask on our Discord.", (int)((this.sw - 16) / 0.7F))) {
+            this.centeredScaled(g, l, cx, y + 32, 0.7F, 0xFF9A9AA4);
+            y += 8;
+        }
+
+        this.button(g, this.sx + 10, y + 40, this.sw - 20, 15, "Open Discord", 0xFF5865F2, -1, () -> Compat.openUrl("https://discord.gg/VguYKkSQ9M"));
+        this.drawStatusBar(g);
     }
 
     private void drawApp(Gfx g) {
@@ -1082,7 +1184,7 @@ public final class PhoneUi extends HomeScreens {
                 this.drawShareFriend(g);
                 break;
             case BLOCKS:
-                this.drawBlocks(g);
+                this.drawStage(g);
                 break;
             case PERSON:
                 this.drawPerson(g);
@@ -1155,19 +1257,19 @@ public final class PhoneUi extends HomeScreens {
                 this.drawWeb(g);
                 break;
             case SNAKE:
-                this.drawSnake(g);
+                this.drawStage(g);
                 break;
             case GAMES:
                 this.drawGames(g);
                 break;
             case FLAP:
-                this.drawFlap(g);
+                this.drawStage(g);
                 break;
             case RUN:
-                this.drawRun(g);
+                this.drawStage(g);
                 break;
             case SIEGE:
-                this.drawSiege(g);
+                this.drawStage(g);
                 break;
             case CALC:
                 this.drawCalc(g);
@@ -1197,13 +1299,10 @@ public final class PhoneUi extends HomeScreens {
                 this.drawChessPlay(g);
                 break;
             case DIGGER:
-                this.drawDigger(g);
+                this.drawStage(g);
                 break;
             case HOP:
-                this.drawHopMenu(g);
-                break;
-            case HOP_PLAY:
-                this.drawHopPlay(g);
+                this.drawStage(g);
                 break;
             case MITCH:
                 this.drawMitch(g);
@@ -1224,7 +1323,7 @@ public final class PhoneUi extends HomeScreens {
                 this.drawMineEdit(g);
                 break;
             case SWEEPER:
-                this.drawSweeper(g);
+                this.drawStage(g);
                 break;
             case MITCH_GO:
                 this.drawMitchGo(g);
@@ -1266,7 +1365,7 @@ public final class PhoneUi extends HomeScreens {
                 this.drawSketch(g);
                 break;
             case PURRZLE:
-                this.drawCatGrid(g);
+                this.drawStage(g);
                 break;
             case RHYTHM:
                 this.drawRhythmMenu(g);
@@ -1321,8 +1420,15 @@ public final class PhoneUi extends HomeScreens {
             g.text(clock(), this.sx + 8, this.sy + 2, ink);
         }
 
-        int island = Math.max(10, Math.min(28, this.sw - 2 * (10 + this.font().width(clock()))));
-        LightGfx.raw(g, () -> roundRect(g, this.sx + (this.sw - island) / 2, this.sy + 2, island, 8, 4, 0xFF000000));
+        if (this.locked() || !this.drawBetIsland(g)) {
+            int island = Math.max(10, Math.min(28, this.sw - 2 * (10 + this.font().width(clock()))));
+            LightGfx.raw(g, () -> roundRect(g, this.sx + (this.sw - island) / 2, this.sy + 2, island, 8, 4, 0xFF000000));
+        }
+
+        if (NearbyScreens.watched() && this.showable()) {
+            circle(g, this.sx + 4, this.sy + 6, 2, 0xFF30D158);
+        }
+
         RelayClient.Status st = ThePhoneMod.relay.status;
         int bars = st == RelayClient.Status.ONLINE ? 4 : (st == RelayClient.Status.CONNECTING ? 2 : 0);
         int bx = this.sx + this.sw - 30;
@@ -1344,7 +1450,8 @@ public final class PhoneUi extends HomeScreens {
 
     public void renderHud(Gfx g) {
         boolean held = HandPhone.update() > 0.0F && HandPhone.visible() && ThePhoneMod.calls.state() != CallManager.State.NONE;
-        if (HandPhone.visible()) {
+        NearbyScreens.prepare();
+        if (HandPhone.visible() || NearbyScreens.needsDrawing()) {
             int[] size = phoneSize(g.height());
             Compat.renderPhoneScreen(size[0], size[1], pg -> this.renderOnPhone(pg, size[0], size[1]));
         }

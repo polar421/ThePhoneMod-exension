@@ -4,9 +4,12 @@ import dev.thephonemod.Config;
 import dev.thephonemod.PhoneData;
 import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.compat.Compat;
+import dev.thephonemod.compat.PlaySounds;
 import dev.thephonemod.games.Battle;
+import dev.thephonemod.games.Bets;
 import dev.thephonemod.games.Rewards;
 import dev.thephonemod.games.StackerGame;
+import dev.thephonemod.games.hd.StackerView;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -15,7 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.Map.Entry;
 
-abstract class StackerScreens extends SafariScreens {
+abstract class StackerScreens extends StageScreens {
     private StackerGame stacker;
     private StackerGame.Mode stackerMode = StackerGame.Mode.SPRINT;
     long stackerNanos;
@@ -29,11 +32,61 @@ abstract class StackerScreens extends SafariScreens {
     private int stackerPiecesSeen;
     private StackerGame stackerPaid;
     private int stackerCoins;
+    private final StackerView stackerView = new StackerView(this.gamePhone);
     private final Set<UUID> battlePicks = new LinkedHashSet<>();
-    private static final int[] STACKER_COLORS = new int[]{0xFF31C7EF, 0xFFF7D308, 0xFFAD4D9C, 0xFF42B642, 0xFFEF2029, 0xFF5A65AD, 0xFFEF7921, 0xFF6B6B73};
 
     private StackerGame currentStacker() {
         return Battle.started && Battle.game != null ? Battle.game : this.stacker;
+    }
+
+    @Override
+    Bets.Round round() {
+        if (this.app != PhoneUiBase.App.STACKER && this.app != PhoneUiBase.App.STACKER_PLAY) {
+            return super.round();
+        }
+
+        boolean battle = Battle.started && Battle.game != null;
+        if (this.app == PhoneUiBase.App.STACKER && !battle) {
+            return Bets.Round.menu(
+                "Stacker",
+                new Bets.Offer("Sprint in 5:00, Blitz 8,000, Marathon 30 lines", 1.5),
+                new Bets.Offer("Sprint in 3:00, Blitz 16,000, Marathon 60 lines", 2.5),
+                new Bets.Offer("Sprint in 2:00, Blitz 30,000, Marathon 100 lines", 5)
+            );
+        }
+
+        StackerGame g = this.currentStacker();
+        if (g == null) {
+            return null;
+        }
+
+        Bets.End end = !g.over() ? null : g.won() ? Bets.End.WON : Bets.End.LOST;
+        if (battle) {
+            if (end == Bets.End.LOST && String.valueOf(g.endReason()).contains("connection")) {
+                end = Bets.End.DRAW;
+            }
+
+            double times = Math.max(2, Math.min(4, Battle.playersAtStart));
+            return Bets.Round.of("Stacker", g, true, end, 0, new Bets.Offer("Win the battle", times)).withFriend();
+        }
+
+        return switch (g.mode) {
+            case SPRINT -> Bets.Round.of("Stacker", g, true, end, g.elapsed(), sprint(5, 1.5), sprint(3, 2.5), sprint(2, 5));
+            case BLITZ -> Bets.Round.of("Stacker", g, true, end, g.score(), blitz(8000, 1.5), blitz(16000, 2.5), blitz(30000, 5));
+            default -> Bets.Round.of("Stacker", g, true, end, g.lines(), lines(30, 1.5), lines(60, 2.5), lines(100, 5));
+        };
+    }
+
+    private static Bets.Offer sprint(int minutes, double times) {
+        return new Bets.Offer("Finish under " + minutes + ":00", times, Bets.Rule.UNDER, minutes * 60000L);
+    }
+
+    private static Bets.Offer blitz(int points, double times) {
+        return new Bets.Offer(String.format("%,d points", points), times, Bets.Rule.REACH, points);
+    }
+
+    private static Bets.Offer lines(int count, double times) {
+        return new Bets.Offer(count + " lines", times, Bets.Rule.REACH, count);
     }
 
     boolean stackerActive() {
@@ -455,308 +508,79 @@ abstract class StackerScreens extends SafariScreens {
 
     void drawStackerPlay(Gfx g) {
         StackerGame game = this.currentStacker();
-        boolean battle = game != null && game == Battle.game;
         if (game == null) {
             this.goBack();
-        } else {
-            long now = System.nanoTime();
-            long dt = this.stackerNanos == 0L ? 0L : Math.min(100L, (now - this.stackerNanos) / 1000000L);
-            this.stackerNanos = now;
-            if (Compat.phoneOpen()) {
-                this.stackerInput(game, dt);
-                game = this.currentStacker();
-                if (this.stackerCountdown > 0L) {
-                    this.stackerCountdown -= dt;
-                } else {
-                    game.update(dt);
-                }
+            return;
+        }
 
-                this.afterStackerUpdate(game);
+        long now = System.nanoTime();
+        long dt = this.stackerNanos == 0L ? 0L : Math.min(100L, (now - this.stackerNanos) / 1000000L);
+        this.stackerNanos = now;
+        if (Compat.phoneOpen()) {
+            this.stackerInput(game, dt);
+            game = this.currentStacker();
+            if (this.stackerCountdown > 0L) {
+                this.stackerCountdown -= dt;
             } else {
-                this.stackerNanos = 0L;
+                game.update(dt);
             }
 
-            int y = this.sy + 15;
-            Icons.centered(g, Icons.BACK, this.sx + 7, y + 6, 9.0F, 0xFF2F7CF6);
-            this.hit(this.sx, y - 2, this.sx + 16, y + 14, this::goBack);
-            String title = battle ? "Battle" : game.mode.title;
-            g.text("§l" + title, this.sx + 16, y + 2, -1);
-
-            String right = switch (game.mode) {
-                case SPRINT -> fmtTime(game.elapsed());
-                case BLITZ -> fmtTime(Math.max(0L, 120000L - game.elapsed()));
-                default -> String.format("%,d", game.score());
-            };
-            g.textScaled(right, this.sx + this.sw - 5 - this.font().width(right) * 0.85F, y + 3, 0.85F, 0xFFFFD54F);
-            int side = 22;
-            int top = y + 16;
-            int oppH = battle ? 48 : 0;
-            int cell = Math.max(3, Math.min((this.sw - 2 * side - 6) / 10, (this.sh - (top - this.sy) - 40 - oppH) / 20));
-            int bw = cell * 10;
-            int bh = cell * 20;
-            int bx = this.sx + (this.sw - bw) / 2;
-            int by = top;
-            g.fill(bx - 1, by - 1, bx + bw + 1, by + bh + 1, 0xFF3A3A44);
-            g.fill(bx, by, bx + bw, by + bh, 0xFF0A0A0E);
-
-            for (int i = 1; i < 10; i++) {
-                g.fill(bx + i * cell, by, bx + i * cell + 1, by + bh, 0xFF14141A);
-            }
-
-            for (int i = 1; i < 20; i++) {
-                g.fill(bx, by + i * cell, bx + bw, by + i * cell + 1, 0xFF14141A);
-            }
-
-            for (int yy = 0; yy < 20; yy++) {
-                for (int xx = 0; xx < 10; xx++) {
-                    int v = game.cell(xx, yy);
-                    if (v != 0) {
-                        this.stackerSquare(g, bx + xx * cell, by + (19 - yy) * cell, cell, STACKER_COLORS[v - 1]);
-                    }
-                }
-            }
-
-            if (!game.over() && this.stackerCountdown <= 0L) {
-                int k = game.kind();
-                int[][] cs = StackerGame.cells(k, game.rot());
-                int gy = game.ghostY();
-
-                for (int[] c : cs) {
-                    int cx = game.px() + c[0];
-                    int cy = gy + c[1];
-                    if (cy < 20) {
-                        int px = bx + cx * cell;
-                        int py = by + (19 - cy) * cell;
-                        g.fill(px, py, px + cell, py + cell, STACKER_COLORS[k] & 16777215 | 1073741824);
-                    }
-                }
-
-                float lock = game.lockProgress();
-                int col = lock > 0.0F ? lerpColor(STACKER_COLORS[k], -1, lock * 0.5F) : STACKER_COLORS[k];
-
-                for (int[] c : cs) {
-                    int cx = game.px() + c[0];
-                    int cy = game.py() + c[1];
-                    if (cy < 20) {
-                        this.stackerSquare(g, bx + cx * cell, by + (19 - cy) * cell, cell, col);
-                    }
-                }
-            }
-
-            int inc = Math.min(20, game.incomingLines());
-            if (inc > 0) {
-                g.fill(bx - 4, by + bh - inc * cell, bx - 2, by + bh, 0xFFFF3B30);
-            }
-
-            int mini = Math.max(2, Math.min(cell * 3 / 5, (side - 4) / 4));
-            g.textScaled("HOLD", bx - side, by, 0.55F, 0xFF5E5E68);
-            if (game.hold() >= 0) {
-                this.miniPiece(g, game.hold(), bx - side + 1, by + 7, mini, game.holdUsed() ? 0xFF4A4A55 : STACKER_COLORS[game.hold()]);
-            }
-
-            g.textScaled("NEXT", bx + bw + 4, by, 0.55F, 0xFF5E5E68);
-            int ny = by + 7;
-
-            for (int k : game.preview()) {
-                this.miniPiece(g, k, bx + bw + 4, ny, mini, STACKER_COLORS[k]);
-                ny += mini * 2 + 5;
-            }
-
-            int ly = by + 34;
-            int lx = bx - side;
-            g.textScaled("LINES", lx, ly, 0.5F, 0xFF5E5E68);
-            g.textScaled(game.mode == StackerGame.Mode.SPRINT ? game.lines() + "/40" : String.valueOf(game.lines()), lx, ly + 5, 0.7F, -1);
-            ly += 16;
-            if (game.mode == StackerGame.Mode.MARATHON || game.mode == StackerGame.Mode.BLITZ) {
-                g.textScaled("LEVEL", lx, ly, 0.5F, 0xFF5E5E68);
-                g.textScaled(String.valueOf(game.level()), lx, ly + 5, 0.7F, -1);
-                ly += 16;
-            }
-
-            g.textScaled("PPS", lx, ly, 0.5F, 0xFF5E5E68);
-            g.textScaled(String.format("%.2f", game.pps()), lx, ly + 5, 0.7F, -1);
-            ly += 16;
-            if (battle) {
-                g.textScaled("SENT", lx, ly, 0.5F, 0xFF5E5E68);
-                g.textScaled(String.valueOf(game.attackSent()), lx, ly + 5, 0.7F, -1);
-            }
-
-            StackerGame.Clear lc = game.lastClear();
-            if (lc != null && game.elapsed() - lc.at() < 1500L) {
-                int a = (int)(255.0F * (1.0F - (float)(game.elapsed() - lc.at()) / 1500.0F));
-                if (a > 8) {
-                    String what = lc.tspin()
-                        ? (lc.mini() ? "T-SPIN MINI" : "T-SPIN")
-                            + (lc.lines() > 0 ? " " + new String[]{"", "SINGLE", "DOUBLE", "TRIPLE"}[Math.min(3, lc.lines())] : "")
-                        : (lc.lines() == 4 ? "QUAD" : (lc.lines() == 3 ? "TRIPLE" : (lc.lines() == 2 ? "DOUBLE" : "")));
-                    int ty = by + bh + 3;
-                    if (lc.perfect()) {
-                        this.centeredScaled(g, "PERFECT CLEAR", this.sx + this.sw / 2, ty, 0.75F, a << 24 | 16766287);
-                    } else if (!what.isEmpty()) {
-                        this.centeredScaled(g, (lc.b2b() ? "B2B " : "") + what, this.sx + this.sw / 2, ty, 0.75F, a << 24 | (lc.tspin() ? 13667583 : 16777215));
-                    }
-
-                    if (lc.combo() >= 1) {
-                        this.centeredScaled(g, lc.combo() + " COMBO", this.sx + this.sw / 2, ty + 8, 0.65F, a << 24 | 7259903);
-                    }
-                }
-            }
-
-            if (battle) {
-                int oy = by + bh + 20;
-                List<Battle.Opponent> opps = new ArrayList<>(Battle.opponents.values());
-                int n = Math.max(1, opps.size());
-                int oc = Math.max(1, Math.min(2, (this.sw - 8) / (n * 12)));
-                int ow = oc * 10;
-                int gap = Math.max(3, (this.sw - n * ow) / (n + 1));
-
-                for (int i = 0; i < opps.size(); i++) {
-                    Battle.Opponent o = opps.get(i);
-                    int ox = this.sx + gap + i * (ow + gap);
-                    g.fill(ox - 1, oy - 1, ox + ow + 1, oy + oc * 20 + 1, o.out ? 0xFF552222 : 0xFF3A3A44);
-                    g.fill(ox, oy, ox + ow, oy + oc * 20, 0xFF0A0A0E);
-
-                    for (int yy = 0; yy < 20; yy++) {
-                        for (int xx = 0; xx < 10; xx++) {
-                            if ((o.rows[yy] >> xx & 1) != 0) {
-                                g.fill(ox + xx * oc, oy + (19 - yy) * oc, ox + (xx + 1) * oc, oy + (20 - yy) * oc, o.out ? 0xFF553333 : 0xFF8A8A96);
-                            }
-                        }
-                    }
-
-                    if (o.incoming > 0) {
-                        g.fill(ox - 3, oy + oc * 20 - Math.min(20, o.incoming) * oc, ox - 2, oy + oc * 20, 0xFFFF3B30);
-                    }
-
-                    this.centeredScaled(g, this.ellipsize(o.name, (int)((ow + gap - 2) / 0.5F)), ox + ow / 2, oy + oc * 20 + 2, 0.5F, o.out ? 0xFF5E5E68 : -1);
-                }
-            }
-
-            if (this.stackerCountdown > 0L && !game.over()) {
-                String c = this.stackerCountdown > 1000L ? "READY" : "GO!";
-                this.centeredScaled(g, c, this.sx + this.sw / 2, by + bh / 2 - 8, 2.0F, -1);
-            }
-
-            if (game.over()) {
-                this.drawStackerResults(g, game, battle, bx, by, bw, bh);
-            } else if (!Compat.phoneOpen()) {
-                this.centeredScaled(g, "Paused", this.sx + this.sw / 2, by + bh / 2, 1.0F, 0xFF9A9AA4);
-            }
-        }
-    }
-
-    private void drawStackerResults(Gfx g, StackerGame game, boolean battle, int bx, int by, int bw, int bh) {
-        int cw = this.sw - 16;
-        int ch = battle ? 96 : 84;
-        int cx = this.sx + 8;
-        int cy = by + bh / 2 - ch / 2;
-        g.fill(this.sx, by - 2, this.sx + this.sw, by + bh + 2, -1342177280);
-        roundRect(g, cx, cy, cw, ch, 8, -267053538);
-        int y = cy + 7;
-        if (battle) {
-            int place = Battle.myPlace;
-            boolean allDone = true;
-
-            for (Battle.Opponent o : Battle.opponents.values()) {
-                if (!o.out) {
-                    allDone = false;
-                }
-            }
-
-            this.centeredScaled(
-                g,
-                place == 1 ? "§lYOU WIN!" : (place > 0 ? "§l#" + place + " of " + Battle.playersAtStart : "§lOut"),
-                this.sx + this.sw / 2,
-                y,
-                1.2F,
-                place == 1 ? 0xFFFFD54F : -1
-            );
-            y += 16;
-            this.centeredScaled(
-                g,
-                game.lines() + " lines  " + game.attackSent() + " sent  " + String.format("%.2f", game.pps()) + " PPS",
-                this.sx + this.sw / 2,
-                y,
-                0.65F,
-                0xFF9A9AA4
-            );
-            y += 10;
-            if (!allDone) {
-                this.centeredScaled(g, "Others are still playing...", this.sx + this.sw / 2, y, 0.65F, 0xFF5E5E68);
-            } else {
-                Battle.Opponent best = null;
-
-                for (Battle.Opponent o : Battle.opponents.values()) {
-                    if (o.place == 1) {
-                        best = o;
-                    }
-                }
-
-                if (best != null) {
-                    this.centeredScaled(g, this.ellipsize(best.name, (int)((cw - 30) / 0.7F)) + " won", this.sx + this.sw / 2, y, 0.7F, 0xFFFFD54F);
-                }
-            }
-
-            y += 14;
-            this.button(g, cx + 8, cy + ch - 22, cw - 16, 15, "Leave battle", 0xFF2F7CF6, -1, () -> {
-                Battle.leave();
-                this.back.clear();
-                this.back.push(PhoneUiBase.App.HOME);
-                this.app = PhoneUiBase.App.STACKER;
-            });
+            this.afterStackerUpdate(game);
         } else {
-            this.centeredScaled(g, "§l" + (game.won() ? game.endReason() : game.endReason()), this.sx + this.sw / 2, y, 1.0F, game.won() ? 0xFFFFD54F : -1);
-            y += 13;
+            this.stackerNanos = 0L;
+        }
 
-            String big = switch (game.mode) {
-                case SPRINT -> game.won() ? fmtTime(game.elapsed()) : game.lines() + " / 40 lines";
-                default -> String.format("%,d", game.score());
-            };
-            this.centeredScaled(g, big, this.sx + this.sw / 2, y, 1.4F, -1);
-            y += 15;
+        StackerGame shown = game;
+        boolean best = switch (shown.mode) {
+            case SPRINT -> shown.won() && Config.stackerSprintBest == shown.elapsed();
+            case BLITZ -> Config.stackerBlitzBest == shown.score() && shown.score() > 0L;
+            case MARATHON -> Config.stackerMarathonBest == shown.score() && shown.score() > 0L;
+            default -> false;
+        };
+        this.stackerView.show(shown, shown == Battle.game ? battleNow() : null, Math.max(0L, this.stackerCountdown) / 1000.0F, best, this.stackerCoins);
+        float[] m = this.mouseOnScreen();
+        this.stackerView.hover(m == null ? -1.0F : m[0], m == null ? -1.0F : m[1]);
+        this.paint(g, (canvas, t) -> this.stackerView.draw(canvas, t, Compat.phoneOpen()));
+        this.touch(new StageScreens.Touch() {
+            @Override
+            public void press(float x, float y) {
+                StackerScreens.this.stackerTapped(shown, StackerScreens.this.stackerView.tapped(x, y));
+            }
+        });
+    }
 
-            boolean best = switch (game.mode) {
-                case SPRINT -> game.won() && Config.stackerSprintBest == game.elapsed();
-                case BLITZ -> Config.stackerBlitzBest == game.score() && game.score() > 0L;
-                case MARATHON -> Config.stackerMarathonBest == game.score() && game.score() > 0L;
-                default -> false;
-            };
-            this.centeredScaled(
-                g,
-                (best ? "New best!  " : "") + game.lines() + " lines  " + String.format("%.2f", game.pps()) + " PPS  +" + this.stackerCoins + " coins",
-                this.sx + this.sw / 2,
-                y,
-                0.6F,
-                best ? 0xFFFFD54F : 0xFF9A9AA4
-            );
-            int half = (cw - 20) / 2;
-            this.button(g, cx + 6, cy + ch - 22, half, 15, "Retry", 0xFF2F7CF6, -1, () -> this.startSolo(game.mode));
-            this.button(g, cx + 14 + half, cy + ch - 22, half, 15, "Menu", 0xFF3A3A42, -1, this::goBack);
+    private void stackerTapped(StackerGame game, int what) {
+        if (what == 0) {
+            return;
+        }
+
+        PlaySounds.play("tap");
+        if (what == 2) {
+            this.startSolo(game.mode);
+        } else if (what == 3 && game == Battle.game) {
+            Battle.leave();
+            this.onLeave(this.app);
+            this.back.clear();
+            this.back.push(PhoneUiBase.App.HOME);
+            this.app = PhoneUiBase.App.STACKER;
+        } else {
+            this.goBack();
         }
     }
 
-    private void stackerSquare(Gfx g, int x, int y, int s, int col) {
-        g.fill(x, y, x + s, y + s, col);
-        if (s >= 5) {
-            g.fill(x, y, x + s, y + 1, lerpColor(col, -1, 0.35F));
-            g.fill(x, y + s - 1, x + s, y + s, lerpColor(col, 0xFF000000, 0.35F));
-        }
-    }
+    private static StackerView.Battle battleNow() {
+        List<StackerView.Rival> rivals = new ArrayList<>();
+        boolean allDone = true;
+        String winner = null;
 
-    private void miniPiece(Gfx g, int kind, int x, int y, int s, int clr) {
-        int[][] cs = StackerGame.cells(kind, 0);
-        int minX = 9;
-        int maxY = -9;
-
-        for (int[] c : cs) {
-            minX = Math.min(minX, c[0]);
-            maxY = Math.max(maxY, c[1]);
+        for (Battle.Opponent o : Battle.opponents.values()) {
+            rivals.add(new StackerView.Rival(o.name, o.rows, o.incoming, o.out));
+            allDone &= o.out;
+            if (o.place == 1) {
+                winner = o.name;
+            }
         }
 
-        for (int[] c : cs) {
-            int px = x + (c[0] - minX) * s;
-            int py = y + (maxY - c[1]) * s;
-            g.fill(px, py, px + s - (s > 2 ? 1 : 0), py + s - (s > 2 ? 1 : 0), clr);
-        }
+        return new StackerView.Battle(rivals, Battle.myPlace, Battle.playersAtStart, allDone ? (winner == null ? "" : winner) : winner);
     }
 }

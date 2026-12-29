@@ -132,13 +132,20 @@ final class HoverTips {
         @Override
         public void text(String s, int x, int y, int argb) {
             this.g.text(s, x, y, argb);
+            Crown.draw(this.g, s, x, y, 1.0F, this.width);
             this.check(s, x, y, 1.0F);
         }
 
         @Override
         public void textScaled(String s, float x, float y, float scale, int argb) {
             this.g.textScaled(s, x, y, scale, argb);
+            Crown.draw(this.g, s, x, y, scale, this.width);
             this.check(s, x, y, scale);
+        }
+
+        @Override
+        public void camera(Object tex, int x, int y, int w, int h, int u, int v, int rw, int rh, int texW, int texH) {
+            this.g.camera(tex, x, y, w, h, u, v, rw, rh, texW, texH);
         }
 
         @Override

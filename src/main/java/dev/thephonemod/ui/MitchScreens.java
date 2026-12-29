@@ -106,7 +106,7 @@ abstract class MitchScreens extends ArcadeScreens {
                     String name = friend ? ThePhoneMod.data.nameOf(l.streamer()) : Config.hideName(l.name());
                     this.avatar(g, l.streamer(), l.name(), this.sx + 15, y + h / 2, 8);
                     g.fill(this.sx + 20, y + h / 2 + 4, this.sx + 25, y + h / 2 + 9, 0xFFFF3B4E);
-                    this.fitText(g, "§l" + name, this.sx + 28, y + 4, this.sw - 58, -1);
+                    this.fitText(g, Config.streamerMode ? "§l" + name : Crown.bold(l.streamer(), name), this.sx + 28, y + 4, this.sw - 58, -1);
                     this.fitText(g, clean(l.title()), this.sx + 28, y + 15, this.sw - 36, 0xFF9A9AA4);
                     String v = "● " + l.viewers();
                     g.textScaled(v, this.sx + this.sw - 9 - this.font().width(v) * 0.7F, y + 5, 0.7F, 0xFFFF3B4E);
@@ -558,7 +558,8 @@ abstract class MitchScreens extends ArcadeScreens {
                 ? ""
                 : (l.from() != null && ThePhoneMod.data.contacts.containsKey(l.from()) ? ThePhoneMod.data.nameOf(l.from()) : Config.hideName(l.name()));
             String badge = l.role() == 2 ? "★ " : (l.role() == 1 ? "⚔ " : "");
-            String bdy = l.notice() ? l.text() : badge + name + ": " + clean(l.text());
+            boolean crown = l.from() != null && !Config.streamerMode;
+            String bdy = l.notice() ? l.text() : badge + (crown ? Crown.on(l.from(), name) : name) + ": " + clean(l.text());
             List<String> w = this.wrap(bdy, maxW);
             int h = w.size() * 8 + 2;
             rows.add(new Row(l, w, h));

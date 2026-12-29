@@ -516,7 +516,7 @@ public final class BlockCast {
 
     private static void fail(Feed f, Web.Reply r) {
         f.loading = false;
-        f.error = r.error();
+        f.error = r.status() == 403 ? YouTube.why(r) : r.error();
     }
 
     private static void finish(Feed f, String next) {
