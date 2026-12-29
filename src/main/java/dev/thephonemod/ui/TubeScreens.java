@@ -10,7 +10,6 @@ import dev.thephonemod.net.Tube;
 import dev.thephonemod.net.YouTube;
 import java.util.List;
 import java.util.function.Consumer;
-import net.minecraft.client.Minecraft;
 
 abstract class TubeScreens extends GoalScreens {
     static final int TUBE_RED = 0xFFFF2D3A;
@@ -553,7 +552,7 @@ abstract class TubeScreens extends GoalScreens {
 
             val = this.trackValue;
             this.controlsAt = System.currentTimeMillis();
-            if (!Minecraft.getInstance().mouseHandler.isLeftPressed()) {
+            if (!this.leftHeld) {
                 this.track = "";
                 this.sliderDrag = false;
                 drop.accept(val);

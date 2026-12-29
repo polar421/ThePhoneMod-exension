@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.Map.Entry;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.client.Minecraft;
 
 abstract class RhythmScreens extends AdminScreens {
     static final int RHYTHM_COLOR = 0xFF7B4FE0;
@@ -425,7 +424,7 @@ abstract class RhythmScreens extends AdminScreens {
                     RhythmScreens.this.laneTouched = -1;
                 }
             });
-            if (!Minecraft.getInstance().mouseHandler.isLeftPressed()) {
+            if (!this.leftHeld) {
                 this.laneTouched = -1;
             }
 

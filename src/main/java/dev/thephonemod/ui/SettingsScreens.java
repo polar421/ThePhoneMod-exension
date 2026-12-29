@@ -1403,7 +1403,7 @@ abstract class SettingsScreens extends ShareScreens {
     int slider(Gfx g, int y, String id, String lbl, String valueText, float val, boolean mirrored, Consumer<Float> set, Runnable onStart, Runnable onEnd) {
         boolean drag = this.dragging.equals(id);
         if (drag) {
-            if (!Minecraft.getInstance().mouseHandler.isLeftPressed()) {
+            if (!this.leftHeld) {
                 this.dragging = "";
                 this.sliderDrag = false;
                 if (onEnd != null) {

@@ -14,13 +14,17 @@ Needs JDK 25. `gradlew :26.3:build`, or `gradlew release` for all versions and t
 ## Downloads
 | Your Minecraft | File |
 |---|---|
-| 26.3 | `the-phone-mod-1.3.0+26.3.jar` |
-| 26.2 | `the-phone-mod-1.3.0+26.2.jar` |
-| 1.21.11 | `the-phone-mod-1.3.0+1.21.11.jar` |
-| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.3.0+1.21.1-neoforge.jar` |
+| 26.3 | `the-phone-mod-1.3.1+26.3.jar` |
+| 26.2 | `the-phone-mod-1.3.1+26.2.jar` |
+| 1.21.11 | `the-phone-mod-1.3.1+1.21.11.jar` |
+| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.3.1+1.21.1-neoforge.jar` |
 
 Players on different versions can text, call and FaceTime each other, as long as they use the same relay.
 Joining a friend's server from Share still needs the same Minecraft version, like always in Minecraft.
+
+## Changes in 1.3.1
+- Clicking, dragging and holding work again in all the games
+- Sliders in Settings and the YouTube bar follow your mouse again
 
 ## Changes in 1.3.0
 - New versions of the games, with new graphics and sounds

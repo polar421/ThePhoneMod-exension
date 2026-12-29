@@ -118,7 +118,7 @@ abstract class StageScreens extends SafariScreens {
     void drawStage(Gfx g) {
         GamePictures.check();
         Stage s = this.stage(this.app);
-        if (this.touching != null && !Minecraft.getInstance().mouseHandler.isLeftPressed()) {
+        if (this.touching != null && !this.leftHeld) {
             this.touching = null;
         }
 
@@ -369,7 +369,7 @@ abstract class StageScreens extends SafariScreens {
     }
 
     boolean jumpHeld() {
-        return Compat.keyDown(44) || Compat.keyDown(82) || Compat.keyDown(26) || Minecraft.getInstance().mouseHandler.isLeftPressed();
+        return Compat.keyDown(44) || Compat.keyDown(82) || Compat.keyDown(26) || this.leftHeld;
     }
 
     @Override
