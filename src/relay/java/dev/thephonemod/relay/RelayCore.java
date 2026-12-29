@@ -15,6 +15,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -426,7 +427,7 @@ abstract class RelayCore {
 
                     try {
                         socket.setTcpNoDelay(true);
-                        socket.setSendBufferSize(131072);
+                        socket.setSendBufferSize(262144);
                         Session s = new Session(socket);
                         spawn("relay-conn", s::readLoop);
                     } catch (Exception e) {
@@ -1418,6 +1419,7 @@ abstract class RelayCore {
     }
 
     private static final byte VIDEO_RATE = 120;
+    private static final int MEDIA_BYTES = 6_000_000;
     private static final byte SCREEN = -22;
     private static final byte WATCH_SCREENS = -23;
 
@@ -1486,7 +1488,7 @@ abstract class RelayCore {
         final RateLimit audio = new RateLimit(120.0, 200.0);
         final RateLimit video = new RateLimit(VIDEO_RATE, 200.0);
         final RateLimit shares = new RateLimit(1.0, 4.0);
-        final RateLimit mediaBytes = new RateLimit(3000000.0, 6000000.0);
+        final RateLimit mediaBytes = new RateLimit(MEDIA_BYTES, 2.0 * MEDIA_BYTES);
         final RateLimit imageBytes = new RateLimit(100000.0, 3000000.0);
         final RateLimit groupAdds = new RateLimit(0.16666666666666666, 10.0);
         final RateLimit avatarSets = new RateLimit(0.1, 3.0);
@@ -1520,8 +1522,7 @@ abstract class RelayCore {
             if (!this.closed) {
                 // phones send HD video faster when they know it gets through
                 if (typ == 65) {
-                    pl = Arrays.copyOf(pl, pl.length + 4);
-                    pl[pl.length - 1] = VIDEO_RATE;
+                    pl = ByteBuffer.allocate(pl.length + 8).put(pl).putInt(VIDEO_RATE).putInt(MEDIA_BYTES).array();
                 }
 
                 byte[] frame = new byte[pl.length + 1];

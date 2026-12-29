@@ -8,7 +8,7 @@ import io.github.jaredmdobson.concentus.OpusSignal;
 public final class VoiceCodec {
     public static final int RATE = 48000;
     public static final int FRAME = 960;
-    public static final int BITRATE = 64000;
+    public static final int BITRATE = 96000;
 
     private VoiceCodec() {
     }
@@ -35,7 +35,7 @@ public final class VoiceCodec {
 
             this.opus.setBitrate(BITRATE);
             this.opus.setUseVBR(true);
-            this.opus.setComplexity(9);
+            this.opus.setComplexity(10);
             this.opus.setSignalType(OpusSignal.OPUS_SIGNAL_VOICE);
             this.opus.setUseInbandFEC(true);
             this.opus.setPacketLossPercent(5);

@@ -855,7 +855,7 @@ public final class Sketch {
                 ThePhoneMod.ui()
                     .notifications
                     .post(Notifications.Kind.GAME, name + " invited you to Guess the Drawing", "Open Sketch in Games to join", "sketch:" + id);
-                ThePhoneMod.playMessage();
+                ThePhoneMod.playInvite();
                 break;
             }
             case 95: {

@@ -27,6 +27,7 @@ import dev.thephonemod.net.RelayClient;
 import dev.thephonemod.net.Web;
 import dev.thephonemod.proto.Proto;
 import dev.thephonemod.stream.Twitch;
+import dev.thephonemod.tools.Announcer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -550,7 +551,17 @@ abstract class SettingsScreens extends ShareScreens {
         );
         y = this.section(g, y + 2, "CALLS AND TEXTS");
         y = this.toggle(g, y, "Ringtone", Config.ringtone ? "On" : "Off", () -> Config.ringtone = !Config.ringtone);
-        y = this.drawRingtoneRows(g, y);
+        Announcer.Pack pack = Announcer.on();
+        if (pack == null) {
+            y = this.drawRingtoneRows(g, y);
+        }
+
+        y = this.toggle(g, y, "Announcer", pack == null ? "Off" : pack.name(), this::openAnnouncers);
+        if (pack != null) {
+            int loud = Config.num("announcer.volume", 80);
+            y = this.slider(g, y, "announcerVolume", "Announcer volume", loud + "%", loud / 100.0F, false, v -> Config.hold("announcer.volume", Math.round(v * 20.0F) * 5), null, () -> Announcer.preview(pack, Announcer.Line.TEXTING));
+        }
+
         y = this.toggle(g, y, "Notifications", Config.notifications ? "On" : "Off", () -> Config.notifications = !Config.notifications);
         y = this.section(g, y + 2, "FRIENDS");
         return this.toggle(g, y, "Online alerts", Config.onlineAlerts ? "On" : "Off", () -> Config.onlineAlerts = !Config.onlineAlerts);
@@ -615,6 +626,8 @@ abstract class SettingsScreens extends ShareScreens {
         y += (PhoneFonts.NAMES.length + 1) / 2 * 25;
         return this.flagRow(g, y, "Text shadow", "font.shadow", false);
     }
+
+    abstract void openAnnouncers();
 
     int drawRingtoneRows(Gfx g, int y) {
         return this.toggle(g, y, "Ringtone sound", this.ellipsize(Ringtones.nameOf(Config.ringtoneSound), this.sw / 2), () -> this.openRingtones(null));
@@ -887,8 +900,32 @@ abstract class SettingsScreens extends ShareScreens {
         return y;
     }
 
+    private int choice(Gfx g, int y, String label, String key, int def, String... names) {
+        int at = Math.floorMod(Config.num(key, def), names.length);
+        return this.toggle(g, y, label, names[at], () -> Config.hold(key, (at + 1) % names.length));
+    }
+
     private int drawCallSettings(Gfx g, int y) {
-        y = this.section(g, y, "VIDEO");
+        y = this.section(g, y, "MINI PLAYER");
+        y = this.flagRow(g, y, "Mini player", "mini.on", true);
+        if (Config.flag("mini.on", true)) {
+            y = this.choice(g, y, "Size", "mini.size", 1, "Small", "Medium", "Large");
+            y = this.choice(g, y, "Place", "mini.corner", 0, "Top left", "Top right", "Bottom left", "Bottom right");
+            y = this.flagRow(g, y, "Show me too", "mini.me", false);
+        }
+
+        y = this.flagRow(g, y, "Name and time", "mini.label", true);
+        for (String l : this.wrap("The little window on your game screen while you're on FaceTime and the phone is put away.", (int)((this.sw - 14) / 0.6F))) {
+            g.textScaled(l, this.sx + 7, y, 0.6F, 0xFF6E6E78);
+            y += 7;
+        }
+
+        y = this.section(g, y + 4, "FACETIME");
+        y = this.flagRow(g, y, "Small view", "call.small", true);
+        y = this.flagRow(g, y, "Start with camera", "call.camera", true);
+        y = this.flagRow(g, y, "Start muted", "call.muted", false);
+        y = this.choice(g, y, "Slow internet", "call.slow", 0, "Auto", "Sharp", "Smooth");
+        y = this.section(g, y + 2, "VIDEO");
         y = this.selfieSlider(g, y);
 
         y = this.toggle(

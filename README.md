@@ -14,13 +14,23 @@ Needs JDK 25. `gradlew :26.3:build`, or `gradlew release` for all versions and t
 ## Downloads
 | Your Minecraft | File |
 |---|---|
-| 26.3 | `the-phone-mod-1.3.1+26.3.jar` |
-| 26.2 | `the-phone-mod-1.3.1+26.2.jar` |
-| 1.21.11 | `the-phone-mod-1.3.1+1.21.11.jar` |
-| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.3.1+1.21.1-neoforge.jar` |
+| 26.3 | `the-phone-mod-1.3.2+26.3.jar` |
+| 26.2 | `the-phone-mod-1.3.2+26.2.jar` |
+| 1.21.11 | `the-phone-mod-1.3.2+1.21.11.jar` |
+| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.3.2+1.21.1-neoforge.jar` |
 
 Players on different versions can text, call and FaceTime each other, as long as they use the same relay.
 Joining a friend's server from Share still needs the same Minecraft version, like always in Minecraft.
+
+## Changes in 1.3.2
+- Announcer Packs in the Style app: PatrickTheLol and reking call out your calls, texts, game invites and updates, and reking
+  also your wins and losses against other players. They're free, and replace the ringtone and text sound while they're on
+- Two new charms: a pig head and PatrickTheLol's head
+- The mini player you see during FaceTime can be turned off, resized and moved to another corner, and can show you too
+- More FaceTime settings: small view, start with camera, start muted, and what to do on slow internet
+- Sharper FaceTime and clearer voices
+- Linux: opening Safari or YouTube shouldn't close the game anymore. The browser runs next to the game now
+- Relay 1.1.5 is needed for the sharpest 4K calls
 
 ## Changes in 1.3.1
 - Clicking, dragging and holding work again in all the games
@@ -105,7 +115,7 @@ In the same profile your PhoneLink data is there from the first start. It is cop
 Sign-ins (Google, Spotify and so on) are not brought over from another profile or launcher.
 
 ## Relay on a Paper server
-This is how it runs on Budget Creeper. `ThePhoneModRelay-Paper-1.1.4.jar` goes in the server's `plugins` folder. It needs a
+This is how it runs on Budget Creeper. `ThePhoneModRelay-Paper-1.1.5.jar` goes in the server's `plugins` folder. It needs a
 free port of its own, set in `plugins/ThePhoneModRelay/config.yml`; phones use `the server's address:that port`.
 - The first start takes over what `plugins/PixelPhoneRelay` holds: names, contacts, blocks, groups, coins, notes, places
   and posts. That folder is only read. Take PixelPhone's relay plugin out, or rename it to `.jar.disabled`.
@@ -131,7 +141,7 @@ Minecraft versions. To take the place of a PhoneLink relay:
 PhoneLink players can keep using it alongside The Phone Mod players.
 
 ## Releasing an update
-1. Raise `mod_version` in `gradle.properties`, for example to `1.3.1`. The Minecraft version is added by itself.
+1. Raise `mod_version` in `gradle.properties`, for example to `1.3.2`. The Minecraft version is added by itself.
 2. Build and sign every version with the private release key, which isn't in this repository:
    `gradlew release "-Pkey=C:/path/to/the-phone-mod-release.key"`
 3. Copy the `.jar` files from `release/updates`, each with its `.sig`, to `plugins/ThePhoneModRelay/updates` on the server.

@@ -37,6 +37,10 @@ public interface Engine {
 
         void close();
 
+        default boolean gone() {
+            return false;
+        }
+
         default void back() {
         }
 

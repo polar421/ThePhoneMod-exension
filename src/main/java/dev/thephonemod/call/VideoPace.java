@@ -5,7 +5,7 @@ import dev.thephonemod.ThePhoneMod;
 
 public final class VideoPace {
     private static final double[] MOST = {220_000, 400_000, 700_000, 1_250_000, 1_250_000};
-    private static final double[] MOST_HD = {180_000, 320_000, 650_000, 1_300_000, 2_300_000};
+    private static final double[] MOST_HD = {180_000, 320_000, 800_000, 1_800_000, 4_200_000};
     private static final double[] LEAST_HD = {0, 90_000, 200_000, 480_000, 1_250_000};
     private static final double LEAST = 30_000;
     private static final int SMOOTH_FPS = 20;
@@ -34,7 +34,8 @@ public final class VideoPace {
     }
 
     private static double most() {
-        return (hd ? MOST_HD : MOST)[ThePhoneMod.calls.effectiveQuality().ordinal()];
+        int q = ThePhoneMod.calls.effectiveQuality().ordinal();
+        return hd ? Math.min(MOST_HD[q], ThePhoneMod.relay.mediaBytes * 0.77) : MOST[q];
     }
 
     static synchronized void begin() {
@@ -92,11 +93,17 @@ public final class VideoPace {
     }
 
     public static synchronized int hdFps() {
-        return budget < 60_000 ? 20 : budget < 130_000 ? 30 : 60;
+        return switch (Config.num("call.slow", 0)) {
+            case 1 -> budget < 150_000 ? 20 : budget < 400_000 ? 30 : 60;
+            case 2 -> budget < 60_000 ? 30 : 60;
+            default -> budget < 60_000 ? 20 : budget < 130_000 ? 30 : 60;
+        };
     }
 
     public static synchronized Config.VideoQuality hdSize(Config.VideoQuality chosen) {
         double have = budget <= 0.0 ? 420_000 : budget;
+        int slow = Config.num("call.slow", 0);
+        have *= slow == 1 ? 2.0 : slow == 2 ? 0.6 : 1.0;
         while (hdLevel > 0 && have < LEAST_HD[hdLevel]) {
             hdLevel--;
         }

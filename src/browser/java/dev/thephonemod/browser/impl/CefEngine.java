@@ -1,8 +1,10 @@
 package dev.thephonemod.browser.impl;
 
 import dev.thephonemod.browser.api.Engine;
+import java.awt.Rectangle;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -54,6 +56,7 @@ public final class CefEngine implements Engine {
     private Consumer<String> log = s -> {
     };
     private CefRequestContext secrets;
+    final Map<String, String> switches = new HashMap<>();
     private final Map<CefBrowser, PageImpl> pages = new ConcurrentHashMap<>();
 
     @Override
@@ -124,6 +127,13 @@ public final class CefEngine implements Engine {
             public void onBeforeCommandLineProcessing(String process, CefCommandLine ln) {
                 super.onBeforeCommandLineProcessing(process, ln);
                 ln.appendSwitchWithValue("autoplay-policy", "no-user-gesture-required");
+                CefEngine.this.switches.forEach((k, v) -> {
+                    if (v.isEmpty()) {
+                        ln.appendSwitch(k);
+                    } else {
+                        ln.appendSwitchWithValue(k, v);
+                    }
+                });
             }
         });
         CefApp app = CefApp.getInstance(argv, settings);
@@ -138,6 +148,10 @@ public final class CefEngine implements Engine {
         for (int i = 0; i < 60 && CefApp.getState() != CefApp.CefAppState.TERMINATED; i++) {
             Thread.sleep(50L);
         }
+    }
+
+    Rectangle menu(Engine.Page p) {
+        return ((PageImpl)p).b.menuBox();
     }
 
     private static void loadIfThere(File dir, String file) {

@@ -37,6 +37,7 @@ import dev.thephonemod.net.Social;
 import dev.thephonemod.proto.Proto;
 import dev.thephonemod.stream.StreamChat;
 import dev.thephonemod.tools.Alarms;
+import dev.thephonemod.tools.Announcer;
 import dev.thephonemod.ui.Notifications;
 import dev.thephonemod.ui.PhoneUi;
 import dev.thephonemod.video.GameSounds;
@@ -980,7 +981,7 @@ public final class ThePhoneMod {
                         );
                 }
 
-                if (!muted && !Presence.dnd()) {
+                if (!muted && !Presence.dnd() && !Announcer.say(Announcer.Line.TEXTING)) {
                     playMessage();
                 }
             }
@@ -1345,6 +1346,12 @@ public final class ThePhoneMod {
         Minecraft mc = Minecraft.getInstance();
         mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BELL.value(), 1.2F, 0.8F));
         mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.5F, 0.6F));
+    }
+
+    public static void playInvite() {
+        if (!Presence.dnd() && !Announcer.say(Announcer.Line.DUEL)) {
+            playMessage();
+        }
     }
 
     public static void playMessage() {

@@ -149,6 +149,10 @@ public final class PhoneBrowser extends CefBrowser_N implements CefRenderHandler
         return this.menuOpen && r != null && (x < 0 || r.contains(x, y));
     }
 
+    public Rectangle menuBox() {
+        return this.menuOpen ? this.menu : null;
+    }
+
     @Override
     public void onPopupShow(CefBrowser br, boolean show) {
         this.menuOpen = show;

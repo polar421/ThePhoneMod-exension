@@ -229,7 +229,7 @@ public final class CallManager {
         int people = this.participants.size() + 1;
         Config.VideoQuality cap = people >= 4 ? Config.VideoQuality.LOW : people == 3 ? Config.VideoQuality.MEDIUM : Config.VideoQuality.UHD;
         if (people >= 3 && CallVideo.sending()) {
-            cap = people >= 5 ? Config.VideoQuality.MEDIUM : Config.VideoQuality.HIGH;
+            cap = people >= 5 ? Config.VideoQuality.MEDIUM : people == 4 ? Config.VideoQuality.HIGH : Config.VideoQuality.ULTRA;
         }
 
         return q.ordinal() > cap.ordinal() ? cap : q;
@@ -254,7 +254,7 @@ public final class CallManager {
         this.callId = id;
         this.groupId = group;
         this.video = withVideo;
-        this.cameraOn = true;
+        this.cameraOn = Config.flag("call.camera", true);
         this.participants = Map.of();
         this.views.clear();
         this.lastSound.clear();
@@ -268,7 +268,7 @@ public final class CallManager {
         this.grid = group != null && withVideo;
         this.ringStarted = System.currentTimeMillis();
         this.ringTicks = 0;
-        AudioIO.muted = false;
+        AudioIO.muted = Config.flag("call.muted", false);
         AudioIO.deafened = false;
     }
 

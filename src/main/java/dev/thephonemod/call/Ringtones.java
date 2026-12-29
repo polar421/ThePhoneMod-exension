@@ -4,6 +4,7 @@ import dev.thephonemod.Config;
 import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.net.Presence;
 import dev.thephonemod.tools.Alarms;
+import dev.thephonemod.tools.Announcer;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -181,7 +182,8 @@ public final class Ringtones {
 
     public static void tick(boolean ringing, UUID ringFrom) {
         Alarms.Alarm alarm = Alarms.ringing();
-        if (alarm != null || ringing && Config.ringtone && !Presence.dnd()) {
+        boolean voice = Announcer.ring(alarm == null && ringing && Config.ringtone && !Presence.dnd());
+        if (alarm != null || !voice && ringing && Config.ringtone && !Presence.dnd()) {
             String want = alarm != null ? alarm.sound : forCaller(ringFrom);
             if (!looping || !want.equals(playing)) {
                 start(want, true);

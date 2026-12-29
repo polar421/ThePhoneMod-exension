@@ -152,7 +152,7 @@ public final class FourOnline {
                 ThePhoneMod.ui()
                     .notifications
                     .post(Notifications.Kind.GAME, name + " wants to play Connect Four", "Open Connect Four in Games to play", "c4:" + id);
-                ThePhoneMod.playMessage();
+                ThePhoneMod.playInvite();
                 break;
             }
             case 95: {

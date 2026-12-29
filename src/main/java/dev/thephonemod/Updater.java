@@ -183,7 +183,10 @@ public final class Updater {
     private static void announce(String ver, String ttl, String body) {
         if (!announced.equals(ttl)) {
             announced = ttl;
-            Minecraft.getInstance().execute(() -> ThePhoneMod.ui().notifications.post(dev.thephonemod.ui.Notifications.Kind.SYSTEM, ttl, body, "update:" + ver));
+            Minecraft.getInstance().execute(() -> {
+                ThePhoneMod.ui().notifications.post(dev.thephonemod.ui.Notifications.Kind.SYSTEM, ttl, body, "update:" + ver);
+                dev.thephonemod.tools.Announcer.update(ver);
+            });
         }
     }
 

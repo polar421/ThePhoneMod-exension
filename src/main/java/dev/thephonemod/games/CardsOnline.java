@@ -423,7 +423,7 @@ public final class CardsOnline {
                 ThePhoneMod.ui()
                     .notifications
                     .post(Notifications.Kind.GAME, name + " wants to play Tower Tussle", "Open Tower Tussle in Games to play", "tt:" + id);
-                ThePhoneMod.playMessage();
+                ThePhoneMod.playInvite();
                 break;
             }
             case 95: {

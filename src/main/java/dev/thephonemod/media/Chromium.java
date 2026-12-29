@@ -63,7 +63,9 @@ public final class Chromium {
     private static volatile State state = State.IDLE;
     private static volatile int percent;
     private static volatile String failure;
-    private static Engine engine;
+    private static volatile Engine engine;
+    private static long readyAt;
+    private static int losses;
     private static final ExecutorService THREAD = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "The Phone Mod browser");
         t.setDaemon(true);
@@ -200,16 +202,36 @@ public final class Chromium {
             } catch (IOException ignored) {
             }
 
-            Engine e = Loader.browser();
+            Engine e = apart(platform) ? new FarEngine(root(), losses > 0, Chromium::lost) : Loader.browser();
             Thread.currentThread().setContextClassLoader(e.getClass().getClassLoader());
             e.start(dir.toFile(), root().resolve("cache").toFile(), s -> ThePhoneMod.LOG.info("The Phone Mod browser: {}", s));
             engine = e;
+            readyAt = System.currentTimeMillis();
             state = State.READY;
+            if (e instanceof FarEngine f && !f.alive()) {
+                lost();
+            }
         } catch (Throwable t) {
             ThePhoneMod.LOG.warn("The Phone Mod: the built-in video player couldn't start; videos will open in your browser", t);
             failure = t.getMessage();
             state = State.FAILED;
         }
+    }
+
+    private static boolean apart(String platform) {
+        return platform.startsWith("linux") || Boolean.getBoolean("thephonemod.browserApart");
+    }
+
+    private static synchronized void lost() {
+        if (engine == null) {
+            return;
+        }
+
+        engine = null;
+        boolean soon = System.currentTimeMillis() - readyAt < 60000L;
+        losses = soon ? losses + 1 : 0;
+        failure = "it keeps closing";
+        state = losses > 2 ? State.FAILED : State.IDLE;
     }
 
     private static void install(String platform, Path dir) throws Exception {
@@ -619,6 +641,10 @@ public final class Chromium {
             int gen;
             synchronized (this) {
                 gen = ++this.generation;
+                if (this.page != null && this.page.gone()) {
+                    this.page = null;
+                }
+
                 reuse = this.page;
             }
 
@@ -631,7 +657,7 @@ public final class Chromium {
                 });
             } else {
                 Chromium.THREAD.execute(() -> {
-                    if (this.generation == gen) {
+                    if (this.generation == gen && Chromium.engine != null) {
                         AtomicReference<Engine.Page> self = new AtomicReference<>();
                         Engine.Page p = Chromium.engine.open(url, referrer, width, hgt, (argb, w, h) -> {
                             if (this.page != null && this.page == self.get()) {

@@ -162,7 +162,7 @@ public final class CallVideo {
             long want = VideoPace.hdBits();
             int fps = fps();
             long now = System.currentTimeMillis();
-            boolean off = want < bits * 0.72 || want > bits * 1.5 && now - madeAt > 3000L || Math.abs(fps - rate) > 14 && now - madeAt > 3000L;
+            boolean off = want < bits * 0.72 || want > bits * 1.5 && now - madeAt > 3000L || want > bits * 1.1 && now - madeAt > 12000L || Math.abs(fps - rate) > 14 && now - madeAt > 3000L;
             if (encoder == null || tw != width || th != height || off) {
                 closeEncoder();
                 encoder = kit.encoder(tw, th, fps, want);

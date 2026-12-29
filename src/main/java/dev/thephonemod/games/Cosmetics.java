@@ -2,6 +2,9 @@ package dev.thephonemod.games;
 
 import dev.thephonemod.Config;
 import dev.thephonemod.compat.Compat;
+import dev.thephonemod.compat.GamePictures;
+import dev.thephonemod.games.hd.Mc;
+import dev.thephonemod.games.hd.Scene3D;
 import dev.thephonemod.net.CosmeticGrants;
 import dev.thephonemod.proto.Creators;
 import dev.thephonemod.proto.Proto;
@@ -104,6 +107,10 @@ public final class Cosmetics {
         "............"
     };
 
+    private static final int[][] HEAD_UV = {{8, 8}, {0, 8}, {16, 8}, {24, 8}, {8, 0}, {16, 0}};
+    private static int[] pigPixels;
+    private static int pigAge = -1;
+
     private Cosmetics() {
     }
 
@@ -122,6 +129,9 @@ public final class Cosmetics {
         l.add(new Item("fx_lights", "Northern lights", Slot.CASE, Shape.CASE_LIGHTS, 0xFF153A44, 0xFF3EE0A0, 220, null));
         l.add(new Item("fx_grid", "Neon grid", Slot.CASE, Shape.CASE_GRID, 0xFF1A0E30, 0xFFFF5CC8, 200, null));
 
+        l.add(new Item("head_pig", "Pig", Slot.CHARM, Shape.HEAD, 0xFFEFA3A0, 0xFFD98383, 0, null));
+        l.add(new Item("head_patrick", "PatrickTheLol", Slot.CHARM, Shape.HEAD, 0xFF38D430, 0xFF7DEE72, 0, null));
+
         for (Charms.Charm p : Charms.ALL) {
             l.add(new Item(Charms.id(p), Charms.title(p), Slot.CHARM, Shape.PIXEL, Charms.tint(p) | 0xFF000000, -1, 0, null));
         }
@@ -134,7 +144,51 @@ public final class Cosmetics {
         return i != null && "signature".equals(i.goal());
     }
 
+    private static boolean pig(Item i) {
+        return i != null && i.id().equals("head_pig");
+    }
+
+    private static Scene3D.Tex pigSkin() {
+        GamePictures.check();
+        return Mc.tex("entity/pig/pig_temperate|entity/pig/temperate_pig|entity/pig/pig");
+    }
+
+    private static int pigPixel(int u, int v) {
+        Scene3D.Tex t = pigSkin();
+        int s = Math.max(1, t.w() / 64);
+        int x = u * s + s / 2;
+        int y = v * s + s / 2;
+        return x < t.w() && y < t.h() ? t.px()[y * t.w() + x] | 0xFF000000 : 0xFFEFA3A0;
+    }
+
+    private static int[] pigHead() {
+        GamePictures.check();
+        if (pigPixels == null || pigAge != Mc.age()) {
+            int[] px = new int[SignatureSkins.SIZE];
+            for (int i = 0; i < 384; i++) {
+                px[i] = pigPixel(HEAD_UV[i / 64][0] + i % 8, HEAD_UV[i / 64][1] + i / 8 % 8);
+            }
+
+            pigPixels = px;
+            pigAge = Mc.age();
+        }
+
+        return pigPixels;
+    }
+
+    public static int front(Item i, int[] px, int x, int y) {
+        return pig(i) && x >= 2 && x < 6 && y >= 4 && y < 7 ? pigPixel(15 + x, 13 + y) : SignatureSkins.head(px, 0, x, y);
+    }
+
     public static int[] skin(Item i) {
+        if (pig(i)) {
+            return pigHead();
+        }
+
+        if (i != null && i.id().startsWith("head_")) {
+            return SignatureSkins.pixels(i.id().substring(5));
+        }
+
         return i != null && i.id().startsWith("sig_") ? SignatureSkins.pixels(i.id().substring(4, i.id().lastIndexOf('_'))) : null;
     }
 
@@ -164,7 +218,7 @@ public final class Cosmetics {
     }
 
     public static boolean customizable(Item i) {
-        return signature(i) || i.shape() == Shape.PIXEL ? false : i.slot() != Slot.CASE || i.id().startsWith("case_custom");
+        return signature(i) || i.shape() == Shape.PIXEL || i.shape() == Shape.HEAD ? false : i.slot() != Slot.CASE || i.id().startsWith("case_custom");
     }
 
     public static boolean oneColor(Item i) {
@@ -587,6 +641,14 @@ public final class Cosmetics {
             }
             case HEAD:
                 head(out, skin(c), px - 0.05625F, cy - 0.1125F, -0.05625F, 0.1125F, a, rotp);
+                if (pig(c)) {
+                    float d = 0.1125F / 8.0F;
+                    for (int i = 0; i < 12; i++) {
+                        float x = px + (i % 4 - 2) * d;
+                        float y = cy - (4 + i / 4) * d;
+                        box(out, x, y - d, 0.05625F, x + d, y, 0.05625F + d, pigPixel(17 + i % 4, 17 + i / 4), rotp);
+                    }
+                }
         }
     }
 

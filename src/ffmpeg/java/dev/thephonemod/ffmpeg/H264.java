@@ -41,14 +41,15 @@ final class H264 implements VideoKit.Encoder {
         if (live) {
             x.flags(x.flags() | AV_CODEC_FLAG_LOW_DELAY);
             x.rc_max_rate(bits);
-            x.rc_buffer_size((int)Math.min(Integer.MAX_VALUE, bits / 5L));
+            x.rc_buffer_size((int)Math.min(3_000_000L, bits / 5L));
             if (h > 1300) {
                 x.slices(4);
             }
         }
 
         if (nvidia) {
-            set(o, "preset", live ? "p3" : "p4");
+            set(o, "preset", live && h > 2000 ? "p3" : live ? "p5" : "p4");
+            set(o, "spatial-aq", "1");
             set(o, "tune", live ? "ull" : "hq");
             set(o, "rc", live ? "cbr" : "vbr");
             set(o, "zerolatency", "1");

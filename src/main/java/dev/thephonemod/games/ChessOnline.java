@@ -136,7 +136,7 @@ public final class ChessOnline {
                 invites.removeIf(i -> i.room() == id || System.currentTimeMillis() - i.at() > 600000L);
                 invites.add(new Invite(id, from, name, System.currentTimeMillis()));
                 ThePhoneMod.ui().notifications.post(Notifications.Kind.GAME, name + " wants to play chess", "Open Chess in Games to play", "chess:" + id);
-                ThePhoneMod.playMessage();
+                ThePhoneMod.playInvite();
                 break;
             }
             case 95: {

@@ -1005,8 +1005,10 @@ public final class WebPage implements Engine.Events {
         this.call("Emulation.setTouchEmulationEnabled", json("enabled", true, "maxTouchPoints", 5), null);
         this.introduce();
         this.colours();
-        this.ready = true;
-        this.go();
+        this.call("Runtime.evaluate", json("expression", "1"), r -> {
+            this.ready = true;
+            this.go();
+        });
     }
 
     private void introduce() {

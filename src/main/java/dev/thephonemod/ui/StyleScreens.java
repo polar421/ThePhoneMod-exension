@@ -9,12 +9,18 @@ import dev.thephonemod.games.Cosmetics;
 import dev.thephonemod.games.PhoneMesh;
 import dev.thephonemod.games.Rewards;
 import dev.thephonemod.games.SignatureSkins;
+import dev.thephonemod.tools.Announcer;
 import java.awt.Color;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 abstract class StyleScreens extends CaseScreens {
+    private static final int ANNOUNCERS = 4;
+    private static final String WARNING = "This replaces your ringtone and your text sound with a voice, also the ringtones you picked for friends. You can turn it off any time.";
+    private static final String REPLACED = "Plays instead of your ringtone and text sound.";
     private int shopTab;
+    private Announcer.Pack askPack;
     final PhoneUiBase.Field colorFieldA = new PhoneUiBase.Field(7);
     final PhoneUiBase.Field colorFieldB = new PhoneUiBase.Field(7);
     private final float[][] edHsb = new float[2][3];
@@ -124,7 +130,7 @@ abstract class StyleScreens extends CaseScreens {
                 } else {
                     for (int yy = 0; yy < 8; yy++) {
                         for (int xx = 0; xx < 8; xx++) {
-                            g.fill(cx - half + xx * cell, cy + yy * cell, cx - half + (xx + 1) * cell, cy + (yy + 1) * cell, SignatureSkins.head(px, 0, xx, yy));
+                            g.fill(cx - half + xx * cell, cy + yy * cell, cx - half + (xx + 1) * cell, cy + (yy + 1) * cell, Cosmetics.front(c, px, xx, yy));
                         }
                     }
                 }
@@ -313,6 +319,15 @@ abstract class StyleScreens extends CaseScreens {
             });
         }
 
+        roundRect(g, this.sx + 5, top + 19, this.sw - 10, 13, 6, this.shopTab == ANNOUNCERS ? -1 : 0xFF26262C);
+        this.centeredScaled(g, "Announcer Packs", this.sx + this.sw / 2, top + 23, 0.7F, this.shopTab == ANNOUNCERS ? 0xFF000000 : -1);
+        this.hit(this.sx + 4, top + 18, this.sx + this.sw - 4, top + 33, this::showAnnouncers);
+        top += 15;
+        if (this.shopTab == ANNOUNCERS) {
+            this.drawAnnouncers(g, top + 20);
+            return;
+        }
+
         String coins = String.format("%,d coins", Config.coins);
         int cw = (int)(this.font().width(coins) * 0.75F) + 14;
         roundRect(g, this.sx + this.sw / 2 - cw / 2, top + 20, cw, 11, 5, 0xFF2B2510);
@@ -334,6 +349,101 @@ abstract class StyleScreens extends CaseScreens {
         int content = y + this.scroll - top;
         this.scroll = Math.min(this.scroll, Math.max(0, content - (bottom - top)));
         this.clipHits(hit0, top, bottom);
+    }
+
+    private void showAnnouncers() {
+        this.shopTab = ANNOUNCERS;
+        this.scroll = 0;
+        this.confirmBuy = null;
+        this.askPack = null;
+    }
+
+    @Override
+    void openAnnouncers() {
+        this.go(PhoneUiBase.App.SHOP);
+        this.showAnnouncers();
+    }
+
+    private int note(Gfx g, String s, int y, int col) {
+        for (String l : this.wrap(s, (int)((this.sw - 20) / 0.6F))) {
+            g.textScaled(l, this.sx + 10, y, 0.6F, col);
+            y += 7;
+        }
+
+        return y;
+    }
+
+    private void drawAnnouncers(Gfx g, int top) {
+        int bottom = this.sy + this.sh - 10;
+        g.scissor(this.sx, top, this.sx + this.sw, bottom);
+        int hit0 = this.hits.size();
+        int y = top - this.scroll;
+        Announcer.Pack on = Announcer.on();
+
+        for (Announcer.Pack p : Announcer.PACKS) {
+            boolean mine = p.equals(on);
+            boolean ask = p.equals(this.askPack);
+            List<Announcer.Line> lines = Arrays.stream(Announcer.Line.values()).filter(p::has).toList();
+            int text = this.wrap(ask ? WARNING : mine ? REPLACED : "", (int)((this.sw - 20) / 0.6F)).size() * 7;
+            int h = 32 + (ask || mine ? text + 3 : 0) + (ask ? 17 : 0) + (lines.size() + 2) / 3 * 14 + 3;
+            roundRect(g, this.sx + 5, y, this.sw - 10, h, 7, mine ? 0xFF1F2B40 : 0xFF1C1C22);
+            this.packHead(g, p, this.sx + 10, y + 13);
+            this.fitScaled(g, p.name(), this.sx + 10, y + 4, this.sw - 20, 0.8F, -1);
+            g.textScaled("Free", this.sx + 30, y + 19, 0.6F, 0xFF34C759);
+            int bx = this.sx + this.sw - 33;
+            roundRect(g, bx, y + 14, 24, 13, 6, mine ? 0xFF34C759 : 0xFF3A3A42);
+            this.centeredScaled(g, mine ? "On" : "Off", bx + 12, y + 18, 0.7F, -1);
+            this.hit(this.sx + 5, y, this.sx + this.sw - 5, y + 30, () -> {
+                if (mine) {
+                    Announcer.use(null);
+                    this.toast("Your own ringtone and text sound are back");
+                } else {
+                    this.askPack = ask ? null : p;
+                }
+            });
+            int ly = y + 32;
+            if (ask || mine) {
+                ly = this.note(g, ask ? WARNING : REPLACED, ly, ask ? 0xFFFFD54F : 0xFF9A9AA4) + 3;
+            }
+
+            if (ask) {
+                int half = (this.sw - 23) / 2;
+                this.button(g, this.sx + 10, ly, half, 13, "Cancel", 0xFF3A3A42, -1, () -> this.askPack = null);
+                this.button(g, this.sx + 13 + half, ly, half, 13, "Turn on", 0xFF34C759, -1, () -> {
+                    this.askPack = null;
+                    Announcer.use(p);
+                    Announcer.preview(p, Announcer.Line.CALLING);
+                });
+                ly += 17;
+            }
+
+            int cw = (this.sw - 26) / 3;
+            for (int i = 0; i < lines.size(); i++) {
+                Announcer.Line l = lines.get(i);
+                int x = this.sx + 10 + i % 3 * (cw + 3);
+                int cy = ly + i / 3 * 14;
+                roundRect(g, x, cy, cw, 12, 5, 0xFF2C2C35);
+                float s = Math.min(0.6F, (cw - 4.0F) / this.font().width(l.title));
+                this.centeredScaled(g, l.title, x + cw / 2, Math.round(cy + 6 - 4 * s), s, -1);
+                this.hit(x, cy, x + cw, cy + 12, () -> Announcer.preview(p, l));
+            }
+
+            y += h + 5;
+        }
+
+        y = this.note(g, "Tap a word to hear it. Change how loud they are in Settings, Sounds & alerts.", y, 0xFF6E6E78);
+        g.endScissor();
+        this.scroll = Math.min(this.scroll, Math.max(0, y + this.scroll - bottom));
+        this.clipHits(hit0, top, bottom);
+    }
+
+    private void packHead(Gfx g, Announcer.Pack p, int x, int y) {
+        int[] px = SignatureSkins.pixels(p.id());
+        for (int i = 0; i < 64; i++) {
+            int hx = x + i % 8 * 2;
+            int hy = y + i / 8 * 2;
+            g.fill(hx, hy, hx + 2, hy + 2, SignatureSkins.head(px, 0, i % 8, i / 8));
+        }
     }
 
     private int strapPicker(Gfx g, int y) {
@@ -360,7 +470,7 @@ abstract class StyleScreens extends CaseScreens {
 
     private int drawItems(Gfx g, Cosmetics.Slot slot, int y) {
         List<Cosmetics.Item> items = new ArrayList<>(Cosmetics.inSlot(slot));
-        items.sort(java.util.Comparator.comparing(i -> i.shape() != Cosmetics.Shape.PIXEL));
+        items.sort(java.util.Comparator.comparing(i -> i.id().startsWith("head_") ? 0 : i.shape() == Cosmetics.Shape.PIXEL ? 1 : 2));
         int colW = (this.sw - 12) / 2;
         int cardH = 64;
 
@@ -379,8 +489,9 @@ abstract class StyleScreens extends CaseScreens {
             if (slot == Cosmetics.Slot.CHARM) {
                 Charms.Charm p = it.shape() == Cosmetics.Shape.PIXEL ? Charms.of(it.id()) : null;
                 boolean sec = Cosmetics.secondCharm() != null && Cosmetics.secondCharm().id().equals(it.id());
-                int half = p != null ? p.width() * 3 / 2 : (int)Math.ceil(charmHalf2D(it.shape()) * 2);
-                this.charm2D(g, it, x + colW / 2 + half + 3, cy + 4, p != null ? 3 : 2, (float)(System.currentTimeMillis() % 1_000_000L) / 1000.0F + i, Config.num(sec ? "strap2" : "strap", sec ? 1 : 0), false, 2);
+                int s = p != null ? 3 : it.shape() == Cosmetics.Shape.HEAD ? 4 : 2;
+                int half = p != null ? p.width() * 3 / 2 : (int)Math.ceil(charmHalf2D(it.shape()) * s);
+                this.charm2D(g, it, x + colW / 2 + half + 3, cy + 4, s, (float)(System.currentTimeMillis() % 1_000_000L) / 1000.0F + i, Config.num(sec ? "strap2" : "strap", sec ? 1 : 0), false, 2);
             } else {
                 int px = x + colW / 2 - 7;
                 int py = cy + 16;

@@ -19,6 +19,7 @@ import dev.thephonemod.net.NearbyScreens;
 import dev.thephonemod.net.Presence;
 import dev.thephonemod.net.RelayClient;
 import dev.thephonemod.tools.Alarms;
+import dev.thephonemod.tools.Announcer;
 import dev.thephonemod.web.Safari;
 import dev.thephonemod.web.Tab;
 import java.util.Arrays;
@@ -120,7 +121,9 @@ public final class PhoneUi extends BetScreens {
         }
 
         this.tickCovered();
-        Bets.tick(this.round());
+        Bets.Round round = this.round();
+        Bets.tick(round);
+        Announcer.follow(round);
         if (this.app == PhoneUiBase.App.CALL && ThePhoneMod.calls.state() == CallManager.State.NONE && ThePhoneMod.calls.ended() == null) {
             this.app = this.back.isEmpty() ? PhoneUiBase.App.HOME : this.back.pop();
         }
@@ -1518,14 +1521,29 @@ public final class PhoneUi extends BetScreens {
                 }
 
                 label = this.ellipsize(label, 170);
+                boolean named = Config.flag("mini.label", true);
+                boolean seen = !held && Config.flag("mini.on", true) && calls.video() && active && main != null && calls.view(main).prepare();
+                boolean me = seen && Config.flag("mini.me", false) && calls.cameraOn() && Capture.selfView.prepare();
+                int size = Math.max(0, Math.min(2, Config.num("mini.size", 1)));
+                int vw = new int[]{66, 96, 144}[size];
+                int vh = Math.min(vw * 4 / 3, g.height() - 40);
+                vw = vh * 3 / 4;
+                int corner = Config.num("mini.corner", 0);
                 int pw = this.font().width(label) + 20;
-                int px = 6;
-                int py = 6;
-                if (!held && calls.video() && active && main != null && calls.view(main).prepare()) {
-                    int vw = 96;
-                    int vh = 128;
+                int tall = (seen ? vh + 4 : 0) + (named ? 13 : 0);
+                int py = corner < 2 ? 6 : g.height() - 6 - tall;
+                if (seen) {
+                    int px = corner % 2 == 0 ? 6 : w - 6 - vw;
                     roundRect(g, px - 1, py - 1, vw + 2, vh + 2, 4, -1442840576);
                     cover(g, calls.view(main), px, py, vw, vh);
+                    if (me) {
+                        int mw = vw / 3;
+                        int mh = mw * 4 / 3;
+                        int mx = px + vw - mw - 3;
+                        g.fill(mx - 1, py + 2, mx + mw + 1, py + 4 + mh, 0xFF000000);
+                        cover(g, Capture.selfView, mx, py + 3, mw, mh);
+                    }
+
                     if (calls.isGroup()) {
                         g.fill(px, py + vh - 11, px + vw, py + vh, -2013265920);
                         g.textScaled(this.ellipsize(calls.nameOf(main), (int)((vw - 6) / 0.75F)), px + 3, py + vh - 9, 0.75F, -1);
@@ -1534,9 +1552,12 @@ public final class PhoneUi extends BetScreens {
                     py += vh + 4;
                 }
 
-                roundRect(g, px, py, pw, 13, 6, -300535778);
-                circle(g, px + 8, py + 6, 3, main != null && calls.level(main) > 0.05F ? 0xFF7CFC9A : 0xFF34C759);
-                g.text(label, px + 14, py + 3, -1);
+                if (named) {
+                    int px = corner % 2 == 0 ? 6 : w - 6 - pw;
+                    roundRect(g, px, py, pw, 13, 6, -300535778);
+                    circle(g, px + 8, py + 6, 3, main != null && calls.level(main) > 0.05F ? 0xFF7CFC9A : 0xFF34C759);
+                    g.text(label, px + 14, py + 3, -1);
+                }
             }
 
             if (this.toast != null && now < this.toastUntil) {

@@ -682,6 +682,10 @@ abstract class CallScreens extends PhoneUiBase {
                 }
             }
 
+            if (pair && !others.isEmpty() && !this.volumePanel && !Config.flag("call.small", true)) {
+                others.clear();
+            }
+
             if (pair && !others.isEmpty() && !this.volumePanel) {
                 UUID id = others.get(0);
                 boolean mine = id.equals(me);

@@ -47,6 +47,7 @@ public final class RelayClient {
     public volatile boolean resumeSupported;
     public volatile int relayHoldSeconds;
     public volatile int videoRate = 40;
+    public volatile int mediaBytes = 3_000_000;
     public volatile int graceExpired;
     public volatile int resumes;
     public volatile long lastReconnectMs = -1L;
@@ -412,7 +413,7 @@ public final class RelayClient {
         s.connect(new InetSocketAddress(host, port), 8000);
         s.setTcpNoDelay(true);
         s.setSoTimeout(90000);
-        s.setSendBufferSize(131072);
+        s.setSendBufferSize(262144);
         this.outgoing.reset();
         this.incoming.reset();
         this.late = 0;
@@ -520,6 +521,7 @@ public final class RelayClient {
                         Proto.Reader me = f.reader();
                         this.myName = me.s();
                         this.videoRate = me.more() ? me.i() : 40;
+                        this.mediaBytes = me.more() ? me.i() : 3_000_000;
                         this.loggedIn = true;
                         this.setRemoved(false);
                         this.refusedWait = 0;
