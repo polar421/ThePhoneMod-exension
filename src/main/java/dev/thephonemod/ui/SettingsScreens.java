@@ -19,6 +19,7 @@ import dev.thephonemod.media.Chromium;
 import dev.thephonemod.media.Images;
 import dev.thephonemod.media.RenderQuirks;
 import dev.thephonemod.media.WebView;
+import dev.thephonemod.media.MediaVolume;
 import dev.thephonemod.music.Spotify;
 import dev.thephonemod.net.Directory;
 import dev.thephonemod.net.Google;
@@ -369,9 +370,17 @@ abstract class SettingsScreens extends ShareScreens {
         } else {
             if (Spotify.signedIn()) {
                 roundRect(g, x, y, w, 16, 5, 0xFF1C1C22);
-                g.textScaled("Connected to Spotify", x + 4, y + 6, 0.6F, 0xFFCFCFD6);
+                g.textScaled(Spotify.blocked() ? "Waiting for access" : "Connected to Spotify", x + 4, y + 6, 0.6F, 0xFFCFCFD6);
                 this.button(g, x + w - 40, y + 2, 38, 12, "Sign out", 0xFF2C2C33, 0xFF9A9AA4, Spotify::signOut);
-                return y + 19;
+                y += 19;
+                if (Spotify.blocked()) {
+                    for (String l : this.wrap(Spotify.error, (int)(w / 0.6F))) {
+                        g.textScaled(l, x, y, 0.6F, 0xFFFF8A80);
+                        y += 7;
+                    }
+                }
+
+                return y;
             }
 
             if (Spotify.waiting) {
@@ -529,7 +538,15 @@ abstract class SettingsScreens extends ShareScreens {
     }
 
     private int drawSoundSettings(Gfx g, int y) {
-        y = this.section(g, y, "PHONE SOUNDS");
+        y = this.section(g, y, "MUSIC AND VIDEOS");
+        int media = Math.round(Config.mediaVolume * 100.0F);
+        y = this.slider(g, y, "mediaVolume", "Volume", media == 0 ? "Off" : media + "%", Config.mediaVolume, false, MediaVolume::set, null, null);
+        for (String l : this.wrap("For music, videos and websites. Minecraft's Master volume turns them down too.", (int)((this.sw - 14) / 0.55F))) {
+            g.textScaled(l, this.sx + 7, y, 0.55F, 0xFF5E5E68);
+            y += 6;
+        }
+
+        y = this.section(g, y + 4, "PHONE SOUNDS");
         int vol = Config.num("sound.volume", PhoneSounds.DEFAULT_VOLUME);
         y = this.slider(
             g,

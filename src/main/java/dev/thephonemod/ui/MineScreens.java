@@ -8,6 +8,7 @@ import dev.thephonemod.chat.ChatVideos;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.live.Mitch;
 import dev.thephonemod.media.Images;
+import dev.thephonemod.media.MediaVolume;
 import dev.thephonemod.net.Admin;
 import dev.thephonemod.net.CommentThreads;
 import dev.thephonemod.net.Mine;
@@ -831,7 +832,7 @@ abstract class MineScreens extends MusicScreens {
             }
 
             long len = num * 1000L / this.editing.fps;
-            SoundPlayer.drive(this.editing, this.editSound, (now - this.editStarted) % len, len, true, SoundPlayer.masterVolume());
+            SoundPlayer.drive(this.editing, this.editSound, (now - this.editStarted) % len, len, true, MediaVolume.level());
         }
 
         if (src == this.editShown && this.edit.equals(this.previewEdit) && this.previewClip == this.editing) {

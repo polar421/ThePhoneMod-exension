@@ -7,6 +7,7 @@ import dev.thephonemod.call.CallManager;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.live.LiveAudio;
 import dev.thephonemod.live.Mitch;
+import dev.thephonemod.media.MediaVolume;
 import dev.thephonemod.net.Google;
 import dev.thephonemod.proto.Proto;
 import java.io.ByteArrayInputStream;
@@ -135,7 +136,7 @@ public final class GameSounds {
 
     public static void onLiveSounds(UUID streamer, byte[] dat) {
         if (streamer.equals(Mitch.channel) && !Mitch.live) {
-            float gain = Config.mediaVolume;
+            float gain = MediaVolume.curve();
 
             try {
                 DataInputStream in = new DataInputStream(new ByteArrayInputStream(dat));

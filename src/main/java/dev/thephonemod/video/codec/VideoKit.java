@@ -6,7 +6,7 @@ import java.nio.ByteOrder;
 import java.nio.file.Path;
 
 public interface VideoKit {
-    // swscale writes a bit past the last row
+    // swscale writes past the last row
     int SPARE = 256;
 
     static ByteBuffer room(int w, int h) {

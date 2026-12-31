@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-// Tries shots on a copy of the table, a few each frame, and plays the best one with a bit of an unsteady hand
 public final class PoolBot {
     private static final float[] SHAKE = {0.042F, 0.0125F, 0.0028F};
     private static final int[] TRIES = {4, 22, 70};
@@ -42,7 +41,6 @@ public final class PoolBot {
         return (float)Math.sqrt(a * a + b * b);
     }
 
-    // how good a straight pot is, 0 when it can't be done; also gives back the angle
     private static float[] pot(PoolTable t, int ball, int pocket, float cx, float cy) {
         float[] p = PoolTable.POCKETS[pocket];
         boolean middle = pocket == 2 || pocket == 3;
@@ -142,7 +140,6 @@ public final class PoolBot {
         return this.done;
     }
 
-    // call every frame until shot() is there
     public void think(long nanos) {
         if (this.done != null) {
             return;
@@ -164,7 +161,6 @@ public final class PoolBot {
             }
         }
 
-        // nothing goes in: look for any shot that isn't a foul
         while (this.bestWorth < 20 && this.wild < (this.skill == 0 ? 40 : 160)) {
             this.wild++;
             this.judge(new Shot(this.random.nextFloat() * (float)Math.PI * 2, 0.2F + this.random.nextFloat() * 0.45F, 0, 0), 0);

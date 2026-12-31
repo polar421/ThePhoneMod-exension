@@ -13,7 +13,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-// Who has been given the Discord app, by the owners and moderators
 final class DiscordList {
     static final byte ASK = -25;
     private static final byte STATE = -86;

@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-// Sixteen balls on a table, 0 is the cue ball. Lengths are phone pixels, y points down.
 public final class PoolTable {
     public static final float W = 102.0F;
     public static final float H = 204.0F;
@@ -38,7 +37,6 @@ public final class PoolTable {
     public final float[] wy = new float[16];
     public final float[] wz = new float[16];
     public final boolean[] in = new boolean[16];
-    // null while a bot only tries out a shot
     public List<Heard> heard;
     public int firstHit;
     public boolean railAfter;
@@ -90,7 +88,6 @@ public final class PoolTable {
             order[j] = t;
         }
 
-        // the two corners at the back are never of the same kind
         if (order[9] < 8 == order[13] < 8) {
             for (int i = 0; i < 9; i++) {
                 if (order[i] < 8 != order[13] < 8) {
@@ -151,7 +148,6 @@ public final class PoolTable {
         }
     }
 
-    // side and top go from -1 to 1: where the stick hits the cue ball
     public void shoot(float angle, float power, float side, float top) {
         float dx = (float)Math.cos(angle);
         float dy = (float)Math.sin(angle);
@@ -210,7 +206,6 @@ public final class PoolTable {
         }
     }
 
-    // a ball slides until its spin has caught up with it, and rolls from then on
     private boolean roll(int i, float dt) {
         float v = (float)Math.hypot(this.vx[i], this.vy[i]);
         float ux = this.vx[i] - R * this.wy[i];
@@ -280,7 +275,6 @@ public final class PoolTable {
             this.vx[i] += -ny * j;
             this.vy[i] += nx * j;
             this.wz[i] -= 2.5F * j / R;
-            // the cushion takes most of the roll away
             this.wx[i] = this.wx[i] * 0.15F - this.vy[i] / R * 0.6F;
             this.wy[i] = this.wy[i] * 0.15F + this.vx[i] / R * 0.6F;
             if (this.firstHit != 0) {
@@ -345,7 +339,6 @@ public final class PoolTable {
         }
     }
 
-    // is the way from one point to another clear for a ball, apart from the ones named
     public boolean clear(float x0, float y0, float x1, float y1, int skipA, int skipB) {
         float ex = x1 - x0;
         float ey = y1 - y0;
@@ -364,7 +357,6 @@ public final class PoolTable {
         return true;
     }
 
-    // where a cue ball shot at this angle first touches something: x, y, the ball or -1 for a cushion
     public float[] look(float angle) {
         float dx = (float)Math.cos(angle);
         float dy = (float)Math.sin(angle);

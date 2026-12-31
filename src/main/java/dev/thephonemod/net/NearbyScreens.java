@@ -83,7 +83,6 @@ public final class NearbyScreens {
         return watchers > 0 && Config.shareScreen && PhoneLooks.myPhoneOut();
     }
 
-    // your own phone in third person
     public static void wantOwn() {
         ownWanted = System.currentTimeMillis();
     }

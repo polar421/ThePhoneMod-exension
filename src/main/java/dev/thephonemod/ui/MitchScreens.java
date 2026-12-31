@@ -61,7 +61,7 @@ abstract class MitchScreens extends ArcadeScreens {
         this.field(g, this.mitchSearchField, this.sx + 5, top + 2, this.sw - 10, 14, "Search players or titles");
         top += 20;
         boolean live = Mitch.streaming();
-        this.button(g, this.sx + 5, top, this.sw - 10, 15, live ? "● You're live – open" : "Go live", live ? 0xFFFF3B4E : 0xFF9146FF, -1, () -> {
+        this.button(g, this.sx + 5, top, this.sw - 10, 15, live ? "● You're live, open" : "Go live", live ? 0xFFFF3B4E : 0xFF9146FF, -1, () -> {
             if (Mitch.streaming()) {
                 Mitch.channel = Compat.myId();
                 this.go(PhoneUiBase.App.MITCH_WATCH);

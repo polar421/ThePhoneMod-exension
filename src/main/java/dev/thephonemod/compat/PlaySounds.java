@@ -43,7 +43,6 @@ public final class PlaySounds {
             return;
         }
 
-        // the same sound twice in one frame would only be louder
         long now = System.currentTimeMillis();
         Long last = LAST.put(name, now);
         if (last == null || now - last > 25L) {

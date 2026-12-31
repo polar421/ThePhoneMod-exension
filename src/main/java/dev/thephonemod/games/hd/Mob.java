@@ -89,10 +89,8 @@ public final class Mob {
         for (Part p : this.root.kids) this.draw(s, p, t, light, mode, held);
     }
 
-    // the boxes are measured with y pointing down, as the game stores them, so heights and two of the turns are flipped
     private void draw(Scene3D s, Part p, Scene3D.Tex t, float light, int mode, Scene3D.Tex held) {
         if (p.hide) return;
-        // some pictures got taller in newer versions
         float th = this.tw * t.h() / t.w();
         s.push().move(p.x + p.dx, -p.y - p.dy, p.z + p.dz).turn(2, -p.rz - p.az).turn(1, p.ry + p.ay).turn(0, -p.rx - p.ax);
         if (p.size != 1) s.scale(p.size);

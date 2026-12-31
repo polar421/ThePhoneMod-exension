@@ -163,7 +163,6 @@
       const p = Reflect.apply(f, self, a);
       p.then(() => given = true, () => {
         refused = true;
-        // many players ask while loading, only a pressed play needs a word
         if (navigator.userActivation && navigator.userActivation.hasBeenActive) check();
       });
       return p;
@@ -211,7 +210,39 @@
   };
   for (const k in share) Object.defineProperty(Navigator.prototype, k, {value: share[k], configurable: true, writable: true});
 
-  // the phone can play H264 but not make it, and Discord uses the first one the call lists for both
+  const sound = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume'), asked = new WeakMap(), playing = new Set();
+  let loud = 1;
+  const level = v => sound.set.call(v, (asked.has(v) ? asked.get(v) : 1) * loud);
+  const heard = v => {
+    for (const r of playing) {
+      const o = r.deref();
+      if (o === v) return level(v);
+      if (!o) playing.delete(r);
+    }
+    playing.add(new WeakRef(v));
+    level(v);
+  };
+  Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
+    ...sound,
+    get: new Proxy(sound.get, {apply: (f, v) => asked.has(v) ? asked.get(v) : (Reflect.apply(f, v, []), 1)}),
+    set: new Proxy(sound.set, {apply: (f, v, a) => {
+      Reflect.apply(f, v, a);
+      asked.set(v, Number(a[0]));
+      level(v);
+    }})
+  });
+  HTMLMediaElement.prototype.play = new Proxy(HTMLMediaElement.prototype.play, {apply: (f, v, a) => {
+    if (v instanceof HTMLMediaElement) heard(v);
+    return Reflect.apply(f, v, a);
+  }});
+  for (const k of ['loadstart', 'play']) document.addEventListener(k, e => e.target instanceof HTMLMediaElement && heard(e.target), true);
+  document.addEventListener('thephonemod-loud', e => {
+    if (!(e.detail >= 0 && e.detail <= 1)) return;
+    loud = e.detail;
+    for (const r of playing) if (r.deref()) level(r.deref());
+  });
+
+  // we can decode H264 but not encode it
   const pcs = window.RTCPeerConnection && RTCPeerConnection.prototype, makes = pcs && RTCRtpSender.getCapabilities('video');
   const h264 = c => c.mimeType === 'video/H264';
   if (makes && !makes.codecs.some(h264) && /(^|\.)discord\.com$/.test(location.hostname)) {
@@ -227,9 +258,15 @@
       }
     };
     const wrap = (on, k, then) => on[k] = new Proxy(on[k], {apply: (f, it, a) => then(it, a, x => Reflect.apply(f, it, x || a))});
+    const mid = part => (/^a=mid:(\S+)/m.exec(part) || [])[1];
+    const rows = (sdp, n) => sdp.match(new RegExp('^a=(rtpmap|fmtp|rtcp-fb):' + n + ' .*\r\n', 'gm')) || [];
+    const parts = sdp => sdp.split(/^(?=m=)/m);
+    let offered = '';
     wrap(pcs, 'createOffer', (pc, a, go) => {
       last(pc);
-      return go();
+      const o = go();
+      if (o && o.then) o.then(d => offered = parts(d.sdp).find(x => x.startsWith('m=video') && / H264\//.test(x)) || offered, () => {});
+      return o;
     });
 
     let plays = null;
@@ -249,19 +286,18 @@
       }
     });
 
-    const mid = part => (/^a=mid:(\S+)/m.exec(part) || [])[1];
-    const rows = (sdp, n) => sdp.match(new RegExp('^a=(rtpmap|fmtp|rtcp-fb):' + n + ' .*\r\n', 'gm')) || [];
+    // 1:1 calls put their camera on our own line, which has no H264
     wrap(pcs, 'setRemoteDescription', (pc, a, go) => {
       const d = a[0], mine = (pc.localDescription || {}).sdp;
-      if (!plays || !mine || !d || !d.sdp) return go();
+      if (!plays || !mine || !d || d.type !== 'answer' || !d.sdp) return go();
       const both = [plays.payload_type, plays.rtx_payload_type].filter(n => n);
-      const sdp = d.sdp.split(/^(?=m=)/m).map(part => {
-        if (!part.startsWith('m=video') || !/^a=sendonly/m.test(part) || rows(part, both[0]).length) return part;
-        const own = mine.split(/^(?=m=)/m).slice(1).find(x => mid(x) === mid(part));
-        const add = own && rows(own, both[0]).length ? both.map(n => rows(own, n).join('')).join('') : '';
-        return add ? part.replace(/^m=.*/, l => l + ' ' + both.join(' ')) + add : part;
-      }).join('');
-      return go([{type: d.type, sdp}, ...a.slice(1)]);
+      const lines = both.map(n => rows(offered, n).join('')).join('');
+      if (!lines || !rows(offered, both[0]).length) return go();
+      const add = (sdp, to) => parts(sdp).map(x => to(x) && !rows(x, both[0]).length ? x.replace(/^m=.*/, l => l + ' ' + both.join(' ')) + lines : x).join('');
+      const from = new Set(parts(d.sdp).filter(x => x.startsWith('m=video') && /^a=send(only|recv)/m.test(x)).map(mid));
+      const own = add(mine, x => from.has(mid(x)));
+      if (own !== mine) pc.setLocalDescription({type: 'offer', sdp: own}).catch(() => {});
+      return go([{type: d.type, sdp: add(d.sdp, x => from.has(mid(x)))}, ...a.slice(1)]);
     });
   }
 
@@ -318,7 +354,6 @@
     }
     return l;
   });
-  // the camera shows the player in the game, one frame per message
   const C = %CAMERA% && window === top && window.MediaStreamTrackGenerator ? {asked: [], live: [], which: 'front', names: {front: 'Front Camera', back: 'Back Camera'}, w: 720, h: 1280} : null;
   if (C) {
     Object.defineProperty(window, '__plcam', {value: C});

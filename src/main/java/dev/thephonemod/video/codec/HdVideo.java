@@ -197,7 +197,6 @@ public final class HdVideo {
         }
     }
 
-    // the game ended by itself in the middle of a call: leave the graphics card's encoder alone from now on
     private static boolean careful(Path dir) throws IOException {
         Path call = dir.resolve(".in-call");
         Path avoid = dir.resolve(".no-graphics-card");
@@ -318,7 +317,7 @@ public final class HdVideo {
             return u != null ? u : super.getResource(name);
         }
 
-        // Flashback comes with an FFmpeg of its own, theirs must not be mixed with ours
+        // Flashback ships its own FFmpeg
         @Override
         public Enumeration<URL> getResources(String name) throws IOException {
             return name.startsWith("org/bytedeco/") ? this.findResources(name) : super.getResources(name);

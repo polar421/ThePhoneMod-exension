@@ -105,7 +105,6 @@ public final class Troops {
                 a.mode = Scene3D.NORMAL;
             }
             case "brass_golem" -> {
-                // copper golems came after 1.21.1; there an iron golem wears copper's colour
                 if (Mc.has("entity/copper_golem/copper_golem")) {
                     mob(s, "copper_golem", "entity/copper_golem/copper_golem", a, light, 1.7F);
                 } else {

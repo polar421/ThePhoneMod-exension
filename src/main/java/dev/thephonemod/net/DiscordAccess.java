@@ -64,7 +64,6 @@ public final class DiscordAccess {
         });
     }
 
-    // online: 0 away, 1 online, 2 online with an older phone
     public record Person(String name, int online) {
     }
 }

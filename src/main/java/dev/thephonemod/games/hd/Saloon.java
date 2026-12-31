@@ -1,13 +1,11 @@
 package dev.thephonemod.games.hd;
 
-// The room both card games are played in: a wall of books behind a table seen from above
 final class Saloon {
     private static final float FAR = 22;
 
     private Saloon() {
     }
 
-    // one block is this many phone pixels wide at the seats, and the point y blocks up is drawn at the height midY
     static void begin(Canvas c, Scene3D s, float block, float y, float midY) {
         float pitch = 0.1F;
         s.begin(c, (float)Math.toDegrees(2 * Math.atan(Stage.W / block / 2 / FAR)), midY / Stage.H, 0xFF000000, 900, 1000);
@@ -44,7 +42,6 @@ final class Saloon {
         c.rect(w - 5, y + 7, 1, h - y, 0x40000000);
     }
 
-    // words woven into the cloth
     static void print(Canvas c, String s, float y, float size) {
         c.text(s, (Stage.W - c.textWidth(s, size)) / 2, y, size, 0x60FFFFFF, false);
     }

@@ -1438,14 +1438,21 @@ public final class PhoneUi extends BetScreens {
         }
     }
 
-    public void renderHud(Gfx g) {
-        boolean held = HandPhone.update() > 0.0F && HandPhone.visible() && ThePhoneMod.calls.state() != CallManager.State.NONE;
-        NearbyScreens.prepare();
-        if (HandPhone.visible() || NearbyScreens.needsDrawing()) {
-            int[] size = phoneSize(g.height());
-            Compat.renderPhoneScreen(size[0], size[1], pg -> this.renderOnPhone(pg, size[0], size[1]));
+    public void drawInHand() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) {
+            return;
         }
 
+        NearbyScreens.prepare();
+        if (HandPhone.visible() || NearbyScreens.needsDrawing()) {
+            int[] size = phoneSize(mc.getWindow().getGuiScaledHeight());
+            Compat.renderPhoneScreen(size[0], size[1], pg -> this.renderOnPhone(pg, size[0], size[1]));
+        }
+    }
+
+    public void renderHud(Gfx g) {
+        boolean held = HandPhone.update() > 0.0F && HandPhone.visible() && ThePhoneMod.calls.state() != CallManager.State.NONE;
         boolean ringing = (ThePhoneMod.calls.state() == CallManager.State.INCOMING || Alarms.ringing() != null) && !Compat.phoneOpen();
         this.notifications.render(g, ringing ? 36 : 0);
         if (this.covered && !HandPhone.handMode()) {

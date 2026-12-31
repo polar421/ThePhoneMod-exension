@@ -82,13 +82,10 @@ public final class PokerStage extends Stage {
         return this.game != null && this.game.phase == Phase.BET && this.game.turn == 0 && this.wait <= 0;
     }
 
-    // nothing left to decide in this hand
     private boolean watching() {
         Seat me = this.game.seats[0];
         return me.folded || this.game.phase == Phase.PAID;
     }
-
-    // ---- touch and keys ----
 
     private boolean canRaise() {
         return this.mine() && this.game.canRaise(0);
@@ -97,7 +94,6 @@ public final class PokerStage extends Stage {
     private void slideTo(float x) {
         int least = this.game.leastRaise(0), most = this.game.mostRaise(0);
         float t = Math.max(0, Math.min(1, (x - 10) / 120));
-        // finer at the low end, where most raises are
         int by = Math.round((most - least) * t * t / this.unit()) * this.unit();
         int was = this.raise;
         this.raise = t > 0.985F ? most : Math.min(most, least + by);
@@ -194,7 +190,6 @@ public final class PokerStage extends Stage {
         this.phone.sound("tap");
     }
 
-    // straight to the next hand
     private void skip() {
         PokerGame g = this.game;
         int hand = g.hand;
@@ -267,8 +262,6 @@ public final class PokerStage extends Stage {
             default -> this.phone.sound("chips");
         }
     }
-
-    // ---- what happens on its own ----
 
     private void tick(float dt) {
         PokerGame g = this.game;
@@ -344,7 +337,6 @@ public final class PokerStage extends Stage {
             this.hop[i] = 2;
             if (s.won > g.seats[best].won || g.seats[best].won == 0) best = i;
         }
-        // small side pots are not worth a word
         for (Seat s : g.seats) winners += s.won > 0 && s.score == g.seats[best].score ? 1 : 0;
         Seat w = g.seats[best];
         this.say = winners > 1 ? "Split pot" : (best == 0 ? "You win " : w.bot.title + " wins ") + Cards.money(w.won);
@@ -354,8 +346,6 @@ public final class PokerStage extends Stage {
         if (g.seats[0].won > 0) this.phone.sound(g.seats[0].won >= g.big() * 10 ? "win" : "good");
         else this.phone.sound("chips");
     }
-
-    // ---- drawing ----
 
     @Override
     public void draw(Canvas c, float dt, boolean running) {
@@ -413,7 +403,6 @@ public final class PokerStage extends Stage {
             a.headYaw = (float)Math.sin(a.time * 0.7F) * 0.14F - (seatX(i) - W / 2F) * 0.004F;
             a.headPitch = p.folded ? 0.45F : this.lit[i] * 0.28F;
             float up = this.hop[i] > 0 ? Math.abs((float)Math.sin(this.hop[i] * 6)) * 0.14F : 0;
-            // the short ones get something to stand on
             float lift = p.bot == PokerBot.Kind.CREEPER ? 0.25F : p.bot == PokerBot.Kind.WITCH ? -0.1F : 0;
             s.push().move((seatX(i) - W / 2F) / block, up + lift, 0.1F).scale(0.93F);
             mob(s, p.bot, a, p.folded ? 0.62F : 1);
@@ -429,7 +418,6 @@ public final class PokerStage extends Stage {
             if (p.playing()) {
                 float in = Math.max(0, Math.min(1, (this.dealt - i * 0.12F) * 4));
                 if (g.open) {
-                    // everyone shows, side by side as far as they fit
                     for (int k = 0; k < 2; k++) Cards.draw(c, p.cards[k], x - 17 + k * 13.5F, 62, true, 1);
                 } else if (in > 0) {
                     float y = 70 + (1 - in) * 60;
@@ -477,7 +465,6 @@ public final class PokerStage extends Stage {
             if (t > 0) Cards.draw(c, g.board.get(i), x, BOARD_Y - (1 - t) * 10, true, t);
         }
         if (this.sayFor > 0) {
-            // over the empty places, or under the pot
             c.rect(5, BOARD_Y - 15, W - 10, 13, 0xA0000000);
             c.textMid(this.say, W / 2F, BOARD_Y - 12, c.textWidth(this.say, 7) < W - 14 ? 7 : 4.67F, g.seats[0].won > 0 ? Ui.GOLD : 0xFFFFFFFF);
             if (!this.more.isEmpty()) c.textMid(this.more, W / 2F, BOARD_Y + Cards.SMALL_H + 3.5F, 7, Ui.GOLD);
@@ -566,7 +553,6 @@ public final class PokerStage extends Stage {
         this.musicButton(c);
     }
 
-    // which hand beats which, best first
     private void ranks(Canvas c) {
         c.rect(0, 0, W, H, 0xA0101010);
         Ui.window(c, 4, 38, W - 8, 224);

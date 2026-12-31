@@ -3,6 +3,7 @@ package dev.thephonemod.chat;
 import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.media.Images;
+import dev.thephonemod.media.MediaVolume;
 import dev.thephonemod.media.Photos;
 import dev.thephonemod.net.Mine;
 import dev.thephonemod.video.Clip;
@@ -202,7 +203,6 @@ public final class ChatVideos {
         }
     }
 
-    // most: the tallest it may be, room: the bits it may use each second, 0 for no limit
     private static Redrawn redraw(VideoKit kit, Clip clip, Clip.Edit e, Path to, int most, long room, IntPredicate prog) throws IOException {
         try (VideoKit.Film film = kit.open(clip.hd)) {
             boolean wide = film.width() * 16L > film.height() * 9L;
@@ -640,7 +640,7 @@ public final class ChatVideos {
                     this.paused ? Math.max(0, this.shown) * 1000L / this.fps : (now - this.startedAt) % len,
                     len,
                     !this.paused,
-                    SoundPlayer.masterVolume()
+                    MediaVolume.level()
                 );
             }
 

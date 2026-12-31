@@ -13,7 +13,6 @@ public final class PoolStage extends Stage {
     private static final String[] CLOTHS = {"cyan", "green", "blue", "red", "purple", "gray"};
     private static final String[] SKILLS = {"Easy", "Normal", "Hard"};
     private static final int[] SKILL_COLORS = {0xFF55FF55, 0xFFFFFF55, 0xFFFF5555};
-    // digits of three by five
     private static final int[] DIGITS = {075557, 026227, 071747, 071717, 055711, 074717, 074757, 071111, 075757, 075717};
 
     private final float[][] turned = new float[16][];
@@ -43,7 +42,6 @@ public final class PoolStage extends Stage {
         return this.game;
     }
 
-    // skill -1 is two people on one phone
     public void start(int skill) {
         this.skill = skill;
         this.game = new PoolGame(System.nanoTime());
@@ -92,8 +90,6 @@ public final class PoolStage extends Stage {
         this.sayColor = col;
         this.sayFor = 2.6F;
     }
-
-    // ---- touch and keys ----
 
     @Override
     public void press(float x, float y) {
@@ -248,8 +244,6 @@ public final class PoolStage extends Stage {
         this.pull = this.power;
     }
 
-    // ---- the game running ----
-
     private void step(float dt) {
         PoolGame g = this.game;
         this.sayFor -= dt;
@@ -357,7 +351,6 @@ public final class PoolStage extends Stage {
         }
     }
 
-    // lying still, a ball slowly shows its number
     private void settle(float dt) {
         for (int i = 1; i < 16; i++) {
             float[] m = this.turned[i];
@@ -376,8 +369,6 @@ public final class PoolStage extends Stage {
         for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) o[i * 3 + j] = r[i * 3] * m[j] + r[i * 3 + 1] * m[3 + j] + r[i * 3 + 2] * m[6 + j];
         return o;
     }
-
-    // ---- drawing ----
 
     @Override
     public void draw(Canvas c, float dt, boolean running) {
@@ -419,7 +410,6 @@ public final class PoolStage extends Stage {
         return CLOTHS[Math.max(0, Math.min(CLOTHS.length - 1, this.phone.get("pool.cloth")))] + "_wool";
     }
 
-    // the empty table never changes, so it is only painted once
     private void table(Canvas c) {
         String of = this.cloth() + Mc.age() + "x" + c.w;
         if (of.equals(this.emptyOf)) {
@@ -440,7 +430,6 @@ public final class PoolStage extends Stage {
         c.rect(x0, y0, w, 1, 0x30FFFFFF);
         c.rect(x0, y0 + h - 1, w, 1, 0x50000000);
         Scene3D.Tex wool = Mc.block(this.cloth());
-        // the cushions are the same wool, a shade darker
         c.tile(wool, TX - 4, TY - 4, TW + 8, TH + 8, 16);
         c.rect(TX - 4, TY - 4, TW + 8, TH + 8, 0x48000000);
         c.tile(wool, TX, TY, TW, TH, 16);
@@ -461,7 +450,6 @@ public final class PoolStage extends Stage {
         for (float[] p : PoolTable.POCKETS) this.pocket(c, TX + p[0], TY + p[1]);
     }
 
-    // every pocket is a hopper
     private void pocket(Canvas c, float x, float y) {
         float in = 6;
         boolean left = x < W / 2F - 10;
@@ -485,7 +473,6 @@ public final class PoolStage extends Stage {
         this.ball(c, i, this.turned[i], TX + this.sunkX[i] + (px - this.sunkX[i]) * k, TY + this.sunkY[i] + (py - this.sunkY[i]) * k, R * (1 - t * 0.35F), 1 - t);
     }
 
-    // one ball the size of an item's picture, turned the way it has rolled
     private void ball(Canvas c, int n, float[] m, float x, float y, float r, float light) {
         this.paint(n, m);
         c.picture(this.pixels, GRID, GRID, x - r, y - r, r * 2, r * 2, 1);
@@ -503,7 +490,6 @@ public final class PoolStage extends Stage {
                     continue;
                 }
                 float z = (float)Math.sqrt(1 - d);
-                // where this pixel is on the ball itself; its number faces up at rest
                 float u = m[0] * x + m[3] * y + m[6] * z, v = m[1] * x + m[4] * y + m[7] * z, q = m[2] * x + m[5] * y + m[8] * z;
                 Scene3D.Tex t = n > 8 && Math.abs(v) > 0.52F ? white : col;
                 int out = t.px()[(j & 15) * t.h() / 16 * t.w() + (i & 15) * t.w() / 16];
@@ -550,7 +536,6 @@ public final class PoolStage extends Stage {
         c.line(x1 + sx * R, y1 + sy * R, x1 + sx * (R + 12), y1 + sy * (R + 12), 0.7F, 0x90FFFFFF);
     }
 
-    // birch with a dark oak grip, put together from their blocks
     private Scene3D.Tex cue() {
         if (this.stick == null || this.stickAge != Mc.age()) {
             this.stickAge = Mc.age();
@@ -607,7 +592,6 @@ public final class PoolStage extends Stage {
         c.noClip();
     }
 
-    // turned away so that the red dot is out of sight
     private static float[] facing() {
         return new float[]{1, 0, 0, 0, -1, 0, 0, 0, -1};
     }

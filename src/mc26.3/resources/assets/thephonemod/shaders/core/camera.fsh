@@ -9,6 +9,5 @@ layout(location = 1) in vec4 vertexColor;
 layout(location = 0) out vec4 fragColor;
 
 void main() {
-    // the sky has no alpha in the game's picture
     fragColor = vec4(texture(Sampler0, texCoord0).rgb * vertexColor.rgb, 1.0);
 }

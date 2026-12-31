@@ -5,7 +5,6 @@ import java.util.UUID;
 import java.util.function.ToIntFunction;
 
 final class Crown {
-    // gold, and room for the crown
     private static final String GOLD = "§r§6   ";
     private static final String[] SHAPE = {
         "o...o...o",

@@ -508,7 +508,6 @@ public final class BattleView {
             w.yaw = u.side == this.me ? 0 : PI;
         }
         float dx = x - w.x, dz = z - w.z, d = (float)Math.hypot(dx, dz);
-        // the rules move in steps of a twentieth of a second; glide between them
         float k = Math.min(1, dt * 16);
         w.x += dx * k;
         w.z += dz * k;

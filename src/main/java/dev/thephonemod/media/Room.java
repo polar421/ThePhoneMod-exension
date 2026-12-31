@@ -6,7 +6,6 @@ import dev.thephonemod.ThePhoneMod;
 import java.lang.management.ManagementFactory;
 import java.util.Locale;
 
-// Windows ends the whole game when the computer runs out of memory, so the camera gives some back before that
 public final class Room {
     private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     private static final long LOW = 1_800L << 20;
@@ -20,7 +19,6 @@ public final class Room {
     private Room() {
     }
 
-    // 2 is plenty, 1 is little, 0 is almost nothing
     public static int left() {
         long now = System.currentTimeMillis();
         if (WINDOWS && now - lookedAt > 1000L) {

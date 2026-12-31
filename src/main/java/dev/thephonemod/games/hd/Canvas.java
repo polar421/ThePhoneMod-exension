@@ -176,7 +176,6 @@ public final class Canvas {
         int from = 0;
         for (int s = 0; s < this.contours; s++) {
             int to = this.ends[s];
-            // every piece goes round the same way, so overlaps add up instead of cutting holes
             float area = 0;
             for (int i = from; i < to; i += 2) {
                 int j = i + 2 < to ? i + 2 : from;
@@ -335,7 +334,6 @@ public final class Canvas {
         float ax = this.a * x + this.c * y + this.e, ay = this.b * x + this.d * y + this.f;
         float ux = this.a * dw, uy = this.b * dw, vx = this.c * dh, vy = this.d * dh;
         if (uy == 0 && vx == 0) {
-            // straight pictures sit exactly on the screen's pixels
             float rx = Math.round(ax + ux), ry = Math.round(ay + vy);
             ax = Math.round(ax);
             ay = Math.round(ay);

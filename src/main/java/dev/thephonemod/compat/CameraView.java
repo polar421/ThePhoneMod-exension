@@ -15,7 +15,6 @@ public final class CameraView {
     private CameraView() {
     }
 
-    // always the whole picture, the game's texture copy gets it wrong when it doesn't start at 0, 0
     public static void take(RenderTarget from) {
         int w = from.width;
         int h = from.height;

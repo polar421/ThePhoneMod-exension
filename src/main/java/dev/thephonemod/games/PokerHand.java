@@ -2,7 +2,6 @@ package dev.thephonemod.games;
 
 import java.util.List;
 
-// The best five of up to seven cards as one number, higher is better
 public final class PokerHand {
     private static final String[] NAMES = {
         "High card", "Pair", "Two pair", "Three of a kind", "Straight", "Flush", "Full house", "Four of a kind", "Straight flush"
@@ -29,7 +28,6 @@ public final class PokerHand {
         for (int s = 0; s < 4; s++) {
             if (suits[s] >= 5) {
                 int run = straight(bits[s]);
-                // a full house or four of a kind can not come with a flush in seven cards
                 return run >= 0 ? make(8, run, 0, 0, 0, 0) : five(5, bits[s]);
             }
         }
@@ -112,7 +110,6 @@ public final class PokerHand {
         return 0;
     }
 
-    // the highest card of a straight, or -1; the ace also goes below the 2
     private static int straight(int bits) {
         for (int r = 12; r >= 4; r--) {
             if ((bits >> r - 4 & 31) == 31) {

@@ -170,7 +170,6 @@ public final class Images {
         }
     }
 
-    // a texture that is already on its way to the screen must not change its size any more
     public static void nextFrame() {
         frame++;
     }

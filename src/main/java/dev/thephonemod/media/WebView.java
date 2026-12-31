@@ -21,7 +21,6 @@ public final class WebView {
     private static boolean opened;
     private static final String DEFAULT_UNAVAILABLE = "Tap to watch in your browser (the phone's video player doesn't run on this computer)";
     private static String unavailable = "Tap to watch in your browser (the phone's video player doesn't run on this computer)";
-    private static float volume = -1.0F;
     private static boolean paused;
     static final String REFERRER = "https://thephonemod.mod";
     private static volatile Progress progress;
@@ -246,14 +245,6 @@ public final class WebView {
         unavailable = why;
     }
 
-    private static float vol() {
-        if (volume < 0.0F) {
-            volume = Math.max(0.0F, Math.min(1.0F, Config.mediaVolume));
-        }
-
-        return volume;
-    }
-
     public static String current() {
         return current;
     }
@@ -277,19 +268,16 @@ public final class WebView {
     }
 
     public static float changeVolume(float by) {
-        volume = Math.max(0.0F, Math.min(1.0F, Math.round((vol() + by) * 10.0F) / 10.0F));
-        if (Config.mediaVolume != volume) {
-            Config.mediaVolume = volume;
-            Config.save();
-        }
-
-        applyVolume();
-        return volume;
+        return setVolume(Config.mediaVolume + by);
     }
 
-    private static void applyVolume() {
+    static void applyVolume() {
         if (current != null && backend != null && opened) {
-            script("document.querySelectorAll('video,audio').forEach(v => { v.muted = false; v.volume = " + vol() + "; });");
+            script(
+                "(l => { const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume'), set = v => { if (!Object.hasOwn(v, 'volume')) { let w = 1; Object.defineProperty(v, 'volume', {configurable: true, get: () => w, set: x => { w = +x; }}); } d.set.call(v, window.__plVol); };"
+                    + " if (window.__plVol === undefined) document.addEventListener('playing', e => set(e.target), true); window.__plVol = l;"
+                    + " document.querySelectorAll('video,audio').forEach(v => { v.muted = false; set(v); }); })(" + MediaVolume.level() + ");"
+            );
         }
     }
 
@@ -536,15 +524,18 @@ public final class WebView {
     }
 
     public static float setVolume(float v) {
-        return changeVolume(v - vol());
+        float now = MediaVolume.set(v);
+        Config.save();
+        return now;
     }
 
     public static float volume() {
-        return vol();
+        return Config.mediaVolume;
     }
 
     public static void tick() {
         dev.thephonemod.web.Safari.tick();
+        MediaVolume.tick();
         if (current != null && opened && backend != null) {
             askProgress();
         }

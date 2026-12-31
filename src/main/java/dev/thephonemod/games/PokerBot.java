@@ -2,8 +2,6 @@ package dev.thephonemod.games;
 
 import java.util.Random;
 
-// Plays its hand out against random cards a few hundred times to see how good it is.
-// It only knows its own cards and those on the table.
 public final class PokerBot {
     public enum Kind {
         VILLAGER("Villager", -0.05F, 0.2F, 0.03F),
@@ -14,7 +12,6 @@ public final class PokerBot {
         PILLAGER("Pillager", 0.02F, 0.8F, 0.07F);
 
         public final String title;
-        // how much it plays, how hard it bets and how often it lies
         private final float loose;
         private final float bold;
         private final float bluff;
@@ -42,7 +39,6 @@ public final class PokerBot {
 
         float good = chance(g, g.turn, random);
         float fair = 1.0F / (others + 1);
-        // 0 is an average hand, 1 can't lose
         float edge = (good - fair) / (1 - fair);
         int call = g.toCall(g.turn);
         int pot = g.pot();
@@ -79,7 +75,6 @@ public final class PokerBot {
 
     private static void bet(PokerGame g, PokerGame.Seat s, int by, float edge) {
         int to = g.current + Math.max(g.big(), by);
-        // most of it is as good as all of it
         if (to - s.bet > s.chips * 0.55F) {
             if (edge < 0.3F) {
                 g.call();
@@ -93,7 +88,6 @@ public final class PokerBot {
         g.raise(to == g.mostRaise(g.turn) ? to : Math.round((float)to / round) * round);
     }
 
-    // the part of the pot this hand should win
     public static float chance(PokerGame g, int seat, Random random) {
         int[] rest = new int[52];
         int n = 0;
@@ -131,7 +125,6 @@ public final class PokerBot {
 
                 his[5] = take(rest, n, at++, random);
                 his[6] = take(rest, n, at++, random);
-                // whoever bets a lot tends to have something
                 if (o.in > g.big() * 2) {
                     int a = take(rest, n, at++, random);
                     int b = take(rest, n, at++, random);

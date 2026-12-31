@@ -419,6 +419,14 @@ public final class Safari {
         }
     }
 
+    public static void volume() {
+        for (Tab t : new ArrayList<>(tabs)) {
+            if (t.page != null) {
+                t.page.volume();
+            }
+        }
+    }
+
     public static void tick() {
         if (!loaded) {
             return;

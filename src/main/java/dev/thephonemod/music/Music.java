@@ -665,11 +665,7 @@ public final class Music {
     }
 
     public static float changeVolume(float by) {
-        if (WebView.current() != null) {
-            return WebView.changeVolume(by);
-        } else {
-            return Spotify.active() ? Spotify.changeVolume(by) : -1.0F;
-        }
+        return WebView.current() == null && Spotify.active() ? Spotify.changeVolume(by) : WebView.changeVolume(by);
     }
 
     public record Entry(String kind, String id, String title, String sub, String thumb) {

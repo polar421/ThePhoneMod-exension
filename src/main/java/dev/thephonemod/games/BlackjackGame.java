@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-// One round against the dealer. The chips are only for playing, they are never phone coins.
 public final class BlackjackGame {
     public static final int DEALER_STANDS = 17;
     private static final int MOST_HANDS = 3;
@@ -48,7 +47,6 @@ public final class BlackjackGame {
     public final int bet;
     public int at;
     public Phase phase = Phase.PLAY;
-    // chips that went onto the table and chips that came back
     public int paid;
     public int back;
 
@@ -63,7 +61,6 @@ public final class BlackjackGame {
         this.dealer.add(deck.draw());
         h.cards.add(deck.draw());
         this.dealer.add(deck.draw());
-        // the dealer looks for a blackjack first
         if (blackjack(h) || total(this.dealer) == 21) {
             this.finish();
         }
@@ -89,7 +86,6 @@ public final class BlackjackGame {
         return sum;
     }
 
-    // an ace still counts as 11
     public static boolean soft(List<Integer> cards) {
         int hard = 0;
         boolean ace = false;
@@ -132,7 +128,6 @@ public final class BlackjackGame {
         }
     }
 
-    // both cost the same again; the caller takes it off the player's chips
     public int doubleDown() {
         Hand h = this.hand();
         int more = h.bet;
@@ -153,7 +148,6 @@ public final class BlackjackGame {
         n.cards.add(h.cards.remove(1));
         h.cards.add(this.deck.draw());
         n.cards.add(this.deck.draw());
-        // split aces get one card each
         n.stood = h.stood = aces;
         this.hands.add(this.at + 1, n);
         this.paid += n.bet;
@@ -181,7 +175,6 @@ public final class BlackjackGame {
         this.finish();
     }
 
-    // one card at a time, so that it can be watched
     public void dealerStep() {
         if (this.phase != Phase.DEALER) {
             return;

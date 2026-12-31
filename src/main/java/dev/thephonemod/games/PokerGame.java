@@ -4,8 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-// Texas Hold'em, no limit, until one of the five has all the chips. Seat 0 is the player.
-// The chips stay at the table, a buy-in in coins is a bet on winning it.
 public final class PokerGame {
     public static final int SEATS = 5;
     public static final int CHIPS = 1000;
@@ -42,7 +40,6 @@ public final class PokerGame {
         public PokerBot.Kind bot;
         public final int[] cards = new int[2];
         public int chips = CHIPS;
-        // on the table in this round of betting, and in the whole hand
         public int bet;
         public int in;
         public int won;
@@ -66,11 +63,9 @@ public final class PokerGame {
     public int button;
     public int turn;
     public int hand;
-    // what everyone has to match, and by how much it has to go up at least
     public int current;
     private int step;
     public int raises;
-    // everyone left shows their cards
     public boolean open;
 
     public PokerGame(long seed) {
@@ -110,7 +105,6 @@ public final class PokerGame {
         return n;
     }
 
-    // still in the hand with chips to bet
     private int able() {
         int n = 0;
         for (Seat s : this.seats) {
@@ -157,7 +151,6 @@ public final class PokerGame {
             }
         }
 
-        // with two left the button pays the small blind
         int small = this.left() == 2 ? this.button : this.after(this.button);
         int big = this.after(small);
         this.pay(this.seats[small], this.big() / 2 / UNIT * UNIT);
@@ -176,8 +169,6 @@ public final class PokerGame {
         s.bet += chips;
         s.in += chips;
     }
-
-    // betting
 
     public int toCall(int seat) {
         Seat s = this.seats[seat];
@@ -204,7 +195,6 @@ public final class PokerGame {
         this.go();
     }
 
-    // a check when there is nothing to call
     public void call() {
         Seat s = this.seats[this.turn];
         int more = this.toCall(this.turn);
@@ -227,7 +217,6 @@ public final class PokerGame {
         s.did = s.chips == 0 ? Did.ALL_IN : this.current == 0 ? Did.BET : Did.RAISE;
         this.current = to;
         this.raises++;
-        // going all in for less than a full raise doesn't let the others raise again
         if (by >= this.step) {
             this.step = by;
             for (Seat o : this.seats) {
@@ -277,7 +266,6 @@ public final class PokerGame {
         return false;
     }
 
-    // the most anyone else still in the hand has bet
     private int others(Seat me) {
         int most = 0;
         for (Seat s : this.seats) {
@@ -287,7 +275,6 @@ public final class PokerGame {
         return most;
     }
 
-    // what nobody could or wanted to match
     private void giveBack() {
         Seat top = null;
         int second = 0;
@@ -306,7 +293,6 @@ public final class PokerGame {
         top.chips += back;
     }
 
-    // the next cards on the table, or the end of the hand
     public void next() {
         if (this.phase != Phase.NEXT) {
             return;
@@ -344,7 +330,6 @@ public final class PokerGame {
             }
         }
 
-        // whoever put in less can only win that much from each of the others
         int done = 0;
         while (true) {
             int level = Integer.MAX_VALUE;

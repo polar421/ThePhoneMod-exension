@@ -281,7 +281,6 @@ public final class SnakeStage extends Stage {
 
     private void stretch(Scene3D.Tex t, float x0, float z0, float x1, float z1, float r, int i) {
         float a = Math.min(x0, x1) - r, b = Math.max(x0, x1) + r, c = Math.min(z0, z1) - r, d = Math.max(z0, z1) + r;
-        // each second piece a hair lower, so pieces that overlap don't flicker
         this.s.box(t, t, t, 1, Scene3D.NORMAL, a, 0.02F, c, b, r * 1.9F - i % 2 * 0.004F, d, 24);
     }
 

@@ -106,7 +106,6 @@ public final class CameraFeed {
                 ByteBuffer to = on.room(ow, oh);
                 this.shrink(kit, to, ow, oh);
 
-                // the sky comes without alpha
                 for (int i = 3; i < ow * oh * 4; i += 4) {
                     to.put(i, (byte)-1);
                 }

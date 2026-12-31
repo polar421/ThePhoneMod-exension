@@ -43,7 +43,6 @@ abstract class DiscordScreens extends SafariScreens {
         }
     }
 
-    // links in Discord open as a Safari tab
     public void leaveDiscord() {
         if (this.app == PhoneUiBase.App.DISCORD) {
             this.go(PhoneUiBase.App.WEB);

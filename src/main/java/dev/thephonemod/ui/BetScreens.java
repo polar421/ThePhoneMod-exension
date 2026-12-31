@@ -11,7 +11,6 @@ abstract class BetScreens extends HomeScreens {
     private int betStake = 25;
     private int betPick;
 
-    // Fills the island while a game is up, returns false when there is nothing to show
     boolean drawBetIsland(Gfx g) {
         Bets.Round r = this.round();
         if (r == null || r.offers().isEmpty()) {

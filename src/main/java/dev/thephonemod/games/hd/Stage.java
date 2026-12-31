@@ -25,7 +25,6 @@ public abstract class Stage {
 
         void back();
 
-        // phone coins, the ones cases cost
         int coins();
 
         int winnable();

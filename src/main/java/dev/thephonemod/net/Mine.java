@@ -5,6 +5,7 @@ import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.call.CallManager;
 import dev.thephonemod.chat.ChatVideos;
 import dev.thephonemod.media.Images;
+import dev.thephonemod.media.MediaVolume;
 import dev.thephonemod.proto.Mp4Check;
 import dev.thephonemod.proto.Proto;
 import dev.thephonemod.video.Clip;
@@ -945,7 +946,7 @@ public final class Mine {
                         paused ? Math.max(0L, this.shown) % cnt * 1000L / fps : (now - this.startedAt) % len,
                         len,
                         !paused,
-                        SoundPlayer.masterVolume()
+                        MediaVolume.level()
                     );
                 }
 

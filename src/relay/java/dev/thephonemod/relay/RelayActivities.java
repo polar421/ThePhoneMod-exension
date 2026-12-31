@@ -1286,7 +1286,6 @@ abstract class RelayActivities extends RelaySocial {
         return null;
     }
 
-    // players on the same server under another address, in a world shared over the network, ...
     @Override
     void sees(RelayCore.Session s, Proto.Reader r) throws IOException {
         int n = r.i();
@@ -1349,7 +1348,6 @@ abstract class RelayActivities extends RelaySocial {
         }
     }
 
-    // phone screens of players nearby
     @Override
     void screen(RelayCore.Session s, byte[] pl) {
         if (pl.length == 0 || pl.length > 48000 || !s.screens.take(pl.length)) {

@@ -4,7 +4,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 
-// Some clients change how § codes are read and break the first letter after them, so they're read here
 final class Codes {
     private Codes() {
     }

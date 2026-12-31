@@ -46,7 +46,6 @@
       }
     }, true);
     setInterval(() => {
-      // Discord wipes this off the page while it starts, and the page isn't there yet when this file runs
       if (side && root().dataset.pl !== side) show(side);
       if (location.pathname === path) return;
       path = location.pathname;

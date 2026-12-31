@@ -3,6 +3,6 @@
 	"package": "dev.thephonemod.mixin",
 	"compatibilityLevel": "JAVA_${java}",
 	"client": ["CameraMixin", "RenderPipelinesAccessor",
-    "RenderTargetAccessor", "GameRendererMixin", "WorldDrawnMixin", "PauseMixin", "SelfiePassMixin", "CameraHudMixin", "CameraNamesMixin", "SelfieFovMixin", "SelfieCullMixin", "ArmOutMixin", "SelfieGraphMixin", "SelfieTrackerMixin", "HandPhoneMixin", "ArmAlphaMixin", "GuiRendererMixin", "HandPhoneRenderMixin", "AvatarLookStateMixin", "PlayerPhoneMixin", "LivingRendererAccessor", "PlayerPhoneArmMixin", "PlayerPhoneLayerMixin", "VignetteMixin", "KeyMappingMixin"],
+    "RenderTargetAccessor", "GameRendererMixin", "PhoneScreenMixin", "WorldDrawnMixin", "PauseMixin", "SelfiePassMixin", "CameraHudMixin", "CameraNamesMixin", "SelfieFovMixin", "SelfieCullMixin", "ArmOutMixin", "SelfieGraphMixin", "SelfieTrackerMixin", "HandPhoneMixin", "ArmAlphaMixin", "GuiRendererMixin", "HandPhoneRenderMixin", "AvatarLookStateMixin", "PlayerPhoneMixin", "LivingRendererAccessor", "PlayerPhoneArmMixin", "PlayerPhoneLayerMixin", "VignetteMixin", "KeyMappingMixin"],
 	"injectors": { "defaultRequire": 1 }
 }

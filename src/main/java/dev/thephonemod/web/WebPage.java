@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.thephonemod.browser.api.Engine;
+import dev.thephonemod.media.MediaVolume;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLDecoder;
@@ -85,6 +86,7 @@ public final class WebPage implements Engine.Events {
     }
 
     private final Map<String, Inner> inners = new ConcurrentHashMap<>();
+    private final Map<String, String> louds = new ConcurrentHashMap<>();
     private final Map<Integer, Wait> waits = new ConcurrentHashMap<>();
     private final AtomicInteger asked = new AtomicInteger();
     private final Executor engine;
@@ -372,7 +374,6 @@ public final class WebPage implements Engine.Events {
             case "Target.attachedToTarget" -> {
                 Inner n = new Inner(o.get("sessionId").getAsString(), in);
                 if (!o.getAsJsonObject("targetInfo").get("type").getAsString().equals("iframe")) {
-                    // workers start paused too
                     this.call(in, "Target.sendMessageToTarget", json("sessionId", n.id(), "message", "{\"id\":0,\"method\":\"Runtime.runIfWaitingForDebugger\"}"), r -> this.call(in, "Target.detachFromTarget", json("sessionId", n.id()), null));
                     return;
                 }
@@ -421,9 +422,34 @@ public final class WebPage implements Engine.Events {
             this.call("Page.addScriptToEvaluateOnNewDocument", json("source", resource("discord.js"), "worldName", "phone"), null);
         }
 
+        this.volume(in);
         this.call(in, "Emulation.setTouchEmulationEnabled", json("enabled", true, "maxTouchPoints", 5), null);
         this.introduce(in);
         this.colours(in);
+    }
+
+    void volume() {
+        this.volume(null);
+        this.inners.values().forEach(this::volume);
+        this.everywhere(loud());
+    }
+
+    private static String loud() {
+        return "document.dispatchEvent(new CustomEvent('thephonemod-loud',{detail:" + MediaVolume.level() + "}))";
+    }
+
+    private void volume(Inner in) {
+        String who = in == null ? "" : in.id();
+        String old = this.louds.remove(who);
+        if (old != null) {
+            this.call(in, "Page.removeScriptToEvaluateOnNewDocument", json("identifier", old), null);
+        }
+
+        this.call(in, "Page.addScriptToEvaluateOnNewDocument", json("source", loud(), "worldName", "phone"), o -> {
+            if (o != null && o.has("identifier")) {
+                this.louds.put(who, o.get("identifier").getAsString());
+            }
+        });
     }
 
     private void frames(BiConsumer<Inner, String> each) {

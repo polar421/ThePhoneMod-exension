@@ -134,7 +134,7 @@ abstract class RelayMine extends RelayLive {
                 if (Files.exists(f)) {
                     n += Files.size(f);
                 }
-            } catch (IOException var10) {
+            } catch (IOException ignored) {
             }
         }
 
@@ -221,7 +221,6 @@ abstract class RelayMine extends RelayLive {
         return changed;
     }
 
-    // HD videos take the most room, so they go before the small ones do
     private MineVideo oldest() {
         for (MineVideo v : this.mine.subList(0, this.mine.size() - 1)) {
             if (v.hd) {
@@ -247,7 +246,7 @@ abstract class RelayMine extends RelayLive {
             Files.deleteIfExists(this.mineDir().resolve(id + ".mp4"));
             Files.deleteIfExists(this.mineDir().resolve(id + ".jpg"));
             Files.deleteIfExists(this.mineDir().resolve(id + ".snd"));
-        } catch (IOException var4) {
+        } catch (IOException ignored) {
         }
     }
 
@@ -319,7 +318,6 @@ abstract class RelayMine extends RelayLive {
                 } else {
                     Files.move(file, this.mineDir().resolve(id + ".mp4"));
                 }
-
 
                 Files.write(this.mineDir().resolve(id + ".jpg"), thumb);
                 if (sound.length > 0) {
@@ -578,7 +576,6 @@ abstract class RelayMine extends RelayLive {
         return mp4.length > BIG_BYTES || Mp4Check.problem(mp4, 720, 1280) != null;
     }
 
-    // looks at a few pictures only, reading a whole minute of 1080p would keep a small server busy for too long
     private static Checked checkHd(byte[] mp4) throws Exception {
         String bad = Mp4Check.problem(mp4, HD_W, HD_H);
         if (bad != null) {
@@ -694,7 +691,7 @@ abstract class RelayMine extends RelayLive {
                         }
 
                         v.views++;
-                    } catch (IOException var12) {
+                    } catch (IOException ignored) {
                     }
                 }
             }
@@ -751,7 +748,7 @@ abstract class RelayMine extends RelayLive {
                             s.send((byte)119, Proto.w().l(id).b(new byte[0]).b(new byte[0]).done());
                             return;
                         }
-                    } catch (InterruptedException var18) {
+                    } catch (InterruptedException ignored) {
                     }
                 } finally {
                     this.mineSenders.decrementAndGet();

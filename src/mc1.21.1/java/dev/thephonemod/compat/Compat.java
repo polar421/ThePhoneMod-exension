@@ -72,7 +72,6 @@ public final class Compat {
         RenderTarget main = mainTarget();
         RenderTarget glow = Minecraft.getInstance().levelRenderer.entityTarget();
         if (glow != null) {
-            // the game clears this one first and keeps its viewport
             glow.viewWidth = main.viewWidth;
             glow.viewHeight = main.viewHeight;
         }
@@ -230,6 +229,7 @@ public final class Compat {
 
     public static void drawWaitingScreen() {
         Gpu.poll();
+        ThePhoneMod.ui().drawInHand();
         PhoneScreenTexture.drawWaiting();
     }
 

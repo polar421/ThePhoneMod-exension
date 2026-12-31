@@ -2,7 +2,6 @@ package dev.thephonemod.games;
 
 import java.util.Random;
 
-// Cards are 0 to 51: suit * 13 + rank, ranks from the 2 up to the ace
 public final class Deck {
     public static final int SPADES = 0;
     public static final int HEARTS = 1;
@@ -50,7 +49,6 @@ public final class Deck {
         return card / 13;
     }
 
-    // 0 for a 2 up to 12 for an ace
     public static int rank(int card) {
         return card % 13;
     }

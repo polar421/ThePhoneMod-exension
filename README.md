@@ -14,14 +14,23 @@ Needs JDK 25. `gradlew :26.3:build`, or `gradlew release` for all versions and t
 ## Downloads
 | Your Minecraft | File |
 |---|---|
-| 26.4 | `the-phone-mod-1.4.0+26.4.jar` |
-| 26.3 | `the-phone-mod-1.4.0+26.3.jar` |
-| 26.2 | `the-phone-mod-1.4.0+26.2.jar` |
-| 1.21.11 | `the-phone-mod-1.4.0+1.21.11.jar` |
-| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.4.0+1.21.1-neoforge.jar` |
+| 26.4 | `the-phone-mod-1.4.1+26.4.jar` |
+| 26.3 | `the-phone-mod-1.4.1+26.3.jar` |
+| 26.2 | `the-phone-mod-1.4.1+26.2.jar` |
+| 1.21.11 | `the-phone-mod-1.4.1+1.21.11.jar` |
+| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.4.1+1.21.1-neoforge.jar` |
 
 Players on different versions can text, call and FaceTime each other, as long as they use the same relay.
 Joining a friend's server from Share still needs the same Minecraft version, like always in Minecraft.
+
+## Changes in 1.4.1
+- Discord calls: fix for the other person's camera staying black in one on one calls
+- Spotify: if your account isn't on the app's list yet, Music says so and has a Check again button. Once it's added it
+  starts working without signing in again
+- One volume for music, videos and websites: Settings > Sounds. It goes quieter than before, stays where you put it, works
+  in Safari too, and follows Minecraft's Master volume
+- Fix for the phone's screen staying black when another mod or client replaces the game's HUD
+- Code cleaned up
 
 ## Changes in 1.4.0
 - Minecraft 26.4 version

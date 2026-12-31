@@ -79,10 +79,16 @@ public final class PhoneScreenTexture {
         }
 
         Gpu.clear(target);
-        canvas.draw(draw, () -> drawing = true, () -> drawing = false);
         double scale = win.getGuiScale();
-        if (probing == 0 && RenderQuirks.phoneScreenCheckDue()) {
-            probe((int)(w * scale), (int)(h * scale), Math.max(1, (int)(2.0 * scale)));
+        boolean dot = (w + 8) * scale <= target.width;
+        canvas.draw(g -> {
+            draw.accept(g);
+            if (dot) {
+                g.fill(w + 3, h / 2 - 2, w + 7, h / 2 + 2, 0xFF00C853);
+            }
+        }, () -> drawing = true, () -> drawing = false);
+        if (dot && probing == 0 && RenderQuirks.phoneScreenCheckDue()) {
+            probe((int)((w + 5) * scale), (int)(h / 2 * scale));
         }
 
         u1 = (float)(w * scale / target.width);
@@ -91,8 +97,8 @@ public final class PhoneScreenTexture {
         NearbyScreens.grab(target, (int)(w * scale), (int)(h * scale), flipped && RenderQuirks.bottomRowFirst());
     }
 
-    private static void probe(int pw, int ph, int edge) {
-        int[][] at = new int[][]{{pw / 2, ph / 2}, {pw / 2, target.height - 1 - ph / 2}, {edge, ph / 2}, {edge, target.height - 1 - ph / 2}};
+    private static void probe(int dotX, int dotY) {
+        int[][] at = new int[][]{{dotX, dotY}, {dotX, target.height - 1 - dotY}};
 
         try {
             Gpu.Pixels buf = new Gpu.Pixels("thephonemod phone screen check", Gpu.room(target, 4L * at.length));
@@ -107,7 +113,7 @@ public final class PhoneScreenTexture {
 
                         try {
                             for (int c : buf.read(at.length)) {
-                                clear &= c == 0;
+                                clear &= (c & 0xFFFFFF) == 0;
                             }
                         } catch (Throwable t) {
                             buf.close();

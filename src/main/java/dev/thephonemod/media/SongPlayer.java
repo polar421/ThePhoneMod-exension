@@ -46,7 +46,7 @@ public final class SongPlayer {
 
             while (!this.stopped && pos < this.pcm.length) {
                 int n = Math.min(1024, this.pcm.length - pos);
-                float vol = Config.mediaVolume * this.gain;
+                float vol = MediaVolume.level() * this.gain;
 
                 for (int i = 0; i < n; i++) {
                     int v = Math.round(this.pcm[pos + i] * vol);

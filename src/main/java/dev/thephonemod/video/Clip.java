@@ -103,7 +103,6 @@ public final class Clip {
         return Math.max(this.spec().maxFrames(), this.frames.size());
     }
 
-    // Mine and texts only take a minute, saving a video keeps all of it
     public Edit shortened(Edit e) {
         int most = (int)Math.floor(this.spec().maxFrames() * (double)e.speed());
         int end = Math.min(e.end(), this.frames.size());

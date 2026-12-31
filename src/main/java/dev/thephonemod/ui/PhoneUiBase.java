@@ -128,7 +128,6 @@ abstract class PhoneUiBase {
     public abstract void openRingtones(UUID person);
 
     public boolean phoneTurned;
-    // these need the tall screen
     private static final Set<App> UPRIGHT = EnumSet.of(
         App.HOME, App.CAMERA, App.CALL, App.CALC, App.PIXEL, App.PET, App.MINE, App.MINE_EDIT, App.CHANNEL, App.YT_WATCH, App.YT_SHORTS,
         App.MITCH_GO, App.MITCH_WATCH, App.STACKER, App.STACKER_PLAY, App.STACKER_BATTLE, App.SNAKE, App.FLAP, App.RUN, App.SIEGE, App.CHESS_PLAY, App.DIGGER,

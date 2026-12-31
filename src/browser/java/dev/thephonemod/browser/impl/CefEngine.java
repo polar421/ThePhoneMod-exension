@@ -594,7 +594,7 @@ public final class CefEngine implements Engine {
             this.b.loadURL(url);
         }
 
-        // closing in the middle of a page change takes all of Chromium down
+        // closing during a page change crashes Chromium
         private void leave() {
             this.b.stopLoad();
             this.b.setWindowlessFrameRate(1);

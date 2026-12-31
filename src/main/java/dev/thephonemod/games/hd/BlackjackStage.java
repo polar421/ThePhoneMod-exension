@@ -12,7 +12,6 @@ public final class BlackjackStage extends Stage {
     public record Result(boolean won, boolean natural, int chips) {
     }
 
-    // a card on its way to its place
     private static final class Shown {
         final int card;
         float x = 116, y = 88, flip;
@@ -62,7 +61,6 @@ public final class BlackjackStage extends Stage {
         else this.chips(this.chips() - n);
     }
 
-    // free chips or phone coins
     private void swap() {
         this.real = !this.real;
         this.phone.set("blackjack.coins", this.real ? 1 : 0);
@@ -81,7 +79,6 @@ public final class BlackjackStage extends Stage {
         if (n > this.phone.get("blackjack")) this.phone.set("blackjack", n);
     }
 
-    // between two hands, time to bet
     private boolean betting() {
         return this.game == null || this.paid && this.paidFor > 0.9F;
     }
@@ -110,8 +107,6 @@ public final class BlackjackStage extends Stage {
     public boolean busy() {
         return !this.betting();
     }
-
-    // ---- touch and keys ----
 
     private static float moneyX(int i) {
         return 7.5F + i * 25;
@@ -148,7 +143,6 @@ public final class BlackjackStage extends Stage {
 
     @Override
     public void second(float x, float y) {
-        // take one back
         for (int i = 0; i < Cards.WORTH.length && this.betting(); i++) {
             if (in(x, y, moneyX(i), LOW, 25, 25) && this.bet >= Cards.WORTH[i]) {
                 this.bet -= Cards.WORTH[i];
@@ -257,9 +251,6 @@ public final class BlackjackStage extends Stage {
         this.sayFor = 2.2F;
     }
 
-    // ---- what happens on its own ----
-
-    // the pile the next card has to go to, null when all are out
     private List<Shown> missing() {
         BlackjackGame g = this.game;
         if (g == null) return null;
@@ -299,7 +290,6 @@ public final class BlackjackStage extends Stage {
         }
     }
 
-    // the dealer's second card stays face down until it is their turn
     private int hidden() {
         if (this.dealer.size() < 2) return -1;
         boolean show = this.game.phase != Phase.PLAY && this.missing() == null;
@@ -327,8 +317,6 @@ public final class BlackjackStage extends Stage {
         if (net < 0) this.shake = 1.2F;
         this.bet = Math.min(this.last, this.most());
     }
-
-    // ---- drawing ----
 
     @Override
     public void draw(Canvas c, float dt, boolean running) {

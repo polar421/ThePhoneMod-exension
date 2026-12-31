@@ -271,7 +271,6 @@ abstract class RelayCore {
         this.letCreatorsIn();
     }
 
-    // The creators run the official relay; anyone else's relay picks its own admins
     private void letCreatorsIn() {
         if (!this.onlineMode || !this.publicKey().equalsIgnoreCase(Creators.RELAY)) {
             return;
@@ -1529,7 +1528,6 @@ abstract class RelayCore {
 
         void send(byte typ, byte[] pl) {
             if (!this.closed) {
-                // phones send HD video faster when they know it gets through
                 if (typ == 65) {
                     pl = ByteBuffer.allocate(pl.length + 8).put(pl).putInt(VIDEO_RATE).putInt(MEDIA_BYTES).array();
                 }

@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-// Hop across roads, rails and rivers. Rows go up from 0, columns from -SIDE to SIDE.
 public final class CrossGame {
     public static final int SIDE = 4;
     public static final int WIDE = 9;
@@ -45,11 +44,9 @@ public final class CrossGame {
         public int dir = 1;
         public float speed;
         public float round;
-        // cars or logs: where each one started, how long it is and what it looks like
         public float[] at = {};
         public float[] length = {};
         public int[] look = {};
-        // trees and rocks on grass, pads on still water
         public final boolean[] full = new boolean[WIDE * 2 + 1];
         public int emerald = 99;
         private float every;
@@ -69,7 +66,6 @@ public final class CrossGame {
             return x - (float)Math.floor(x / this.round + 0.5F) * this.round;
         }
 
-        // the front of the train, 99 while there is none
         public float train(float time) {
             float t = (time + this.phase) % this.every;
             float x = -26 + (t - WARN) * TRAIN_SPEED;
@@ -116,8 +112,6 @@ public final class CrossGame {
             this.grow();
         }
     }
-
-    // rows
 
     private void grow() {
         int n = this.first + this.rows.size();
@@ -198,7 +192,6 @@ public final class CrossGame {
         return c >= Math.min(a, b) && c <= Math.max(a, b);
     }
 
-    // one way through always stays open
     private void grass(Row r) {
         int to = this.wander();
         for (int c = -WIDE; c <= WIDE; c++) {
@@ -221,7 +214,6 @@ public final class CrossGame {
         this.wayOn(r, false);
     }
 
-    // wherever you stand on the row before, there is a way on
     private void wayOn(Row r, boolean on) {
         Row was = this.row(r.number - 1);
         int from = 99;
@@ -266,8 +258,6 @@ public final class CrossGame {
         int i = n - this.first;
         return i < 0 || i >= this.rows.size() ? null : this.rows.get(i);
     }
-
-    // moving
 
     public void move(int dx, int dr) {
         this.started = true;
@@ -481,7 +471,6 @@ public final class CrossGame {
         return this.camera;
     }
 
-    // 0 to 1 while in the air, 1 on the ground
     public float hop() {
         return this.hop;
     }
@@ -510,7 +499,6 @@ public final class CrossGame {
         return this.faceRow;
     }
 
-    // how close the phantom is, 1 when it strikes
     public float phantom() {
         return Math.max(0, Math.min(1, (this.camera - this.row - 1.2F) / 3.0F));
     }

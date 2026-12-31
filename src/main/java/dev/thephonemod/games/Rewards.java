@@ -408,7 +408,6 @@ public final class Rewards {
         return coins;
     }
 
-    // most is the highest number of chips so far
     public static int blackjackOver(boolean won, boolean natural, int most) {
         Config.gamesPlayed++;
         count("games");

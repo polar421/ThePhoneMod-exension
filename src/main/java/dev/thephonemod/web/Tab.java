@@ -866,7 +866,6 @@ public final class Tab implements WebPage.Host {
         }
     }
 
-    // 0 off, 1 asking, 2 on, and 4 more for the back camera
     @Override
     public void camera(int st) {
         game(() -> {

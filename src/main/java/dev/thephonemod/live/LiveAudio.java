@@ -7,6 +7,7 @@ import dev.thephonemod.call.CallManager;
 import dev.thephonemod.call.JitterBuffer;
 import dev.thephonemod.call.NoiseGate;
 import dev.thephonemod.call.VoiceCodec;
+import dev.thephonemod.media.MediaVolume;
 import dev.thephonemod.net.Google;
 import dev.thephonemod.proto.Proto;
 import dev.thephonemod.video.GameSounds;
@@ -184,7 +185,7 @@ public final class LiveAudio {
             for (; hearing != null; line.write(out, 0, out.length)) {
                 JitterBuffer jb = buffer;
                 short[] pcm = jb == null ? null : jb.next();
-                float vol = Config.mediaVolume;
+                float vol = MediaVolume.level();
                 if (pcm == null) {
                     Arrays.fill(out, (byte)0);
                     hearLevel *= 0.8F;

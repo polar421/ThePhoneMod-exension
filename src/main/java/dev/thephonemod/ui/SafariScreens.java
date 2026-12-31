@@ -162,7 +162,6 @@ abstract class SafariScreens extends SafariSheets {
         this.drawToast(g);
     }
 
-    // a page that goes full screen turns the phone, like a video does
     private void turnForPage(boolean full) {
         if (full != this.wasFull) {
             if (full) {
@@ -963,7 +962,7 @@ abstract class SafariScreens extends SafariSheets {
         float right = t.blank() ? 4.0F : side + (speaks ? 9.0F * this.k : 0.0F);
         float room = w - left - right - 2.0F;
         String lead = t.blank() ? "" : search != null ? "search" : secure ? "lock" : "";
-        String not = !t.blank() && !secure && Address.web(t.url) ? "Not Secure — " : "";
+        String not = !t.blank() && !secure && Address.web(t.url) ? "Not Secure - " : "";
         float iconRoom = lead.isEmpty() ? 0.0F : 7.0F * s;
         if (this.font().width(not + shown) * s > room - iconRoom) {
             s = Math.max(s * 0.7F, (room - iconRoom) / this.font().width(not + shown));

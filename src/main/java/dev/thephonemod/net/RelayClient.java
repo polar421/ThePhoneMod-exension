@@ -47,7 +47,7 @@ public final class RelayClient {
     public volatile boolean resumeSupported;
     public volatile int relayHoldSeconds;
     public volatile int videoRate = 40;
-    // set once the relay has shown it's 1.1.6 or newer, older ones hang up on messages they don't know
+    // 1.1.6+, older ones hang up on unknown messages
     public volatile boolean modern;
     public volatile int mediaBytes = 3_000_000;
     public volatile int graceExpired;
@@ -613,7 +613,6 @@ public final class RelayClient {
         }
     }
 
-    // Only the official relay can take the phone away
     private void setRemoved(boolean out) {
         boolean official = this.relayFingerprint.equals(Proto.Secure.fingerprint(Proto.Secure.unhex(Creators.RELAY)));
         if (Config.removed != out && (official || !out)) {

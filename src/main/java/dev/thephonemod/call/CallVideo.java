@@ -19,7 +19,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Minecraft;
 
 public final class CallVideo {
-    // jpeg pictures start with 0xFF, phones without HD video skip these
     private static final byte MARK = 'H';
     private static final byte PICTURE = 0;
     private static final byte HELLO = 1;
@@ -140,7 +139,7 @@ public final class CallVideo {
 
     public static int fps() {
         VideoKit kit = HdVideo.kit();
-        // relays before 1.1.4 drop everything over 40 a second
+        // relays before 1.1.4 drop anything over 40/s
         int most = Math.min(ThePhoneMod.relay.videoRate - 4, kit != null && kit.hardware() ? 60 : 30);
         return Math.max(10, Math.min(Math.min(most, Config.videoFps), VideoPace.hdFps()));
     }

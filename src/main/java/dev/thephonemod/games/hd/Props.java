@@ -70,7 +70,6 @@ final class Props {
 
     private static void chestBox(Scene3D s, Scene3D.Tex t, float light, float x, float y, float z, float w, float h, float d, float u, float v) {
         float x1 = x + w, y1 = y + h, z1 = z + d;
-        // the picture is stored upside down
         s.skin(t, 64, 64, light, 0, Scene3D.EAST, x, y, z, x1, y1, z1, u + d, v + d + h, -d, -h);
         s.skin(t, 64, 64, light, 0, Scene3D.FRONT, x, y, z, x1, y1, z1, u + 3 * d + w - d + w - w, v + d + h, w, -h);
         s.skin(t, 64, 64, light, 0, Scene3D.WEST, x, y, z, x1, y1, z1, u + 2 * d + w, v + d + h, -d, -h);

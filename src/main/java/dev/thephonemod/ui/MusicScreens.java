@@ -1247,6 +1247,17 @@ abstract class MusicScreens extends MitchScreens {
             this.accountLink(g, x, y, w, "Spotify");
         } else {
             this.button(g, x + w - 38, y0 + 1, 38, 11, "Account", 0xFF2C2C33, 0xFF9A9AA4, this::openAccounts);
+            if (Spotify.blocked()) {
+                y += 4;
+                for (String l : this.wrap(Spotify.error, (int)(w / 0.62F))) {
+                    g.textScaled(l, x, y, 0.62F, 0xFF9A9AA4);
+                    y += 7;
+                }
+
+                this.button(g, x, y + 4, w, 14, Spotify.loadingPlaylists ? "Checking..." : "Check again", 0xFF1DB954, -1, Spotify::loadPlaylists);
+                return;
+            }
+
             String dev = Spotify.device.isEmpty() ? "No Spotify app playing right now" : "Playing on " + Spotify.device;
             g.textScaled(this.ellipsize(dev, (int)((w - 26) / 0.6F)), x, y, 0.6F, 0xFF9A9AA4);
             g.textScaled("Change", x + w - this.font().width("Change") * 0.6F, y, 0.6F, 0xFF1DB954);

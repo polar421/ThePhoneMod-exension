@@ -276,7 +276,6 @@ public final class Scene3D {
         int bot = Math.min(to - 1, (int)Math.floor(Math.max(yy0, Math.max(yy1, yy2)) - 0.5F));
         if (top > bot) return;
         float ia = 1 / area;
-        // steps per pixel for the three values that are straight on screen
         float b1x = (yy2 - yy0) * ia, b1y = -(x2 - x0) * ia, b2x = -(yy1 - yy0) * ia, b2y = (x1 - x0) * ia;
         float wx = (w1 - w0) * b1x + (w2 - w0) * b2x, wy = (w1 - w0) * b1y + (w2 - w0) * b2y;
         float ux = (u1 - u0) * b1x + (u2 - u0) * b2x, uy = (u1 - u0) * b1y + (u2 - u0) * b2y;

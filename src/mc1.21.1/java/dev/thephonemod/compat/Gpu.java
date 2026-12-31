@@ -121,7 +121,6 @@ public final class Gpu {
         GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, from.frameBufferId);
         GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, to.frameBufferId);
         GlStateManager._glBlitFrameBuffer(0, 0, to.width, to.height, 0, 0, to.width, to.height, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
-        // the sky has no alpha in the game's picture
         GlStateManager._disableScissorTest();
         GlStateManager._colorMask(false, false, false, true);
         GlStateManager._clearColor(0.0F, 0.0F, 0.0F, 1.0F);

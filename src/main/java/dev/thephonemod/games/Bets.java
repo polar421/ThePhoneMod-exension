@@ -7,7 +7,6 @@ import dev.thephonemod.net.RelayClient;
 import java.time.LocalDate;
 import java.util.List;
 
-// Phone coins only. One bet at a time, paid when it starts and settled by the game itself.
 public final class Bets {
     public static final int[] STAKES = {10, 25, 50, 100, 250, 500};
     public static final int DAY_LIMIT = 2500;
@@ -43,7 +42,6 @@ public final class Bets {
         }
     }
 
-    // end stays null while the game is being played, game is null on the menus
     public record Round(String name, Object game, boolean started, End end, long score, boolean online, List<Offer> offers) {
         public static Round menu(String name, Offer... offers) {
             return new Round(name, null, false, null, 0, false, List.of(offers));

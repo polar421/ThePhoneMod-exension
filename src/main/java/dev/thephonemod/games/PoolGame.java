@@ -2,7 +2,6 @@ package dev.thephonemod.games;
 
 import java.util.Random;
 
-// 8-ball: put away all solids or all stripes and then the 8
 public final class PoolGame {
     public enum Phase {
         AIM,
@@ -14,7 +13,6 @@ public final class PoolGame {
     public final Random random;
     public Phase phase = Phase.AIM;
     public int turn;
-    // 1 solids, 2 stripes, 0 while nobody has a kind yet
     public final int[] kind = new int[2];
     public int winner = -1;
     public boolean handy = true;
@@ -48,7 +46,6 @@ public final class PoolGame {
         return this.kind[player] != 0 && this.left(this.kind[player]) == 0;
     }
 
-    // may this ball be hit first right now
     public boolean legal(int ball) {
         if (ball <= 0 || this.table.in[ball]) {
             return false;
@@ -57,7 +54,6 @@ public final class PoolGame {
         return this.breaking || (this.onEight(this.turn) ? ball == 8 : ball != 8 && (this.kind[this.turn] == 0 || kindOf(ball) == this.kind[this.turn]));
     }
 
-    // on the break the cue ball stays behind the line
     public boolean place(float x, float y) {
         x = Math.max(PoolTable.R, Math.min(PoolTable.W - PoolTable.R, x));
         y = Math.max(this.breaking ? PoolTable.HEAD : PoolTable.R, Math.min(PoolTable.H - PoolTable.R, y));
@@ -95,7 +91,6 @@ public final class PoolGame {
         }
     }
 
-    // what is wrong with the shot that just ended, or null
     static String wrong(PoolTable t, boolean breaking, int mine, boolean onEight) {
         if (t.fell.contains(0)) {
             return "Cue ball in the pocket";

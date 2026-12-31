@@ -198,6 +198,7 @@ public final class Compat {
     }
 
     public static void drawWaitingScreen() {
+        ThePhoneMod.ui().drawInHand();
         PhoneScreenTexture.drawWaiting();
     }
 

@@ -74,7 +74,6 @@ public final class FrameStore extends AbstractList<int[]> {
         this.file = file;
     }
 
-    // Long recordings keep their pictures on disk, a few minutes would fill the memory
     public static FrameStore onDisk(int w, int h, Path file) {
         try {
             Files.createDirectories(file.getParent());

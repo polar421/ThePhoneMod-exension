@@ -144,8 +144,6 @@ public final class PhoneLooks {
         NearbyScreens.onRelayReady();
     }
 
-    // Two phones that can see each other send the same number, whatever address or name they joined with.
-    // The relay can't tell from it who else is there.
     private static void sees() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || !ThePhoneMod.relay.modern) {

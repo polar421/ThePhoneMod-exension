@@ -1,6 +1,6 @@
 package dev.thephonemod.compat;
 
-import dev.thephonemod.Config;
+import dev.thephonemod.media.MediaVolume;
 import dev.thephonemod.media.WebView;
 import dev.thephonemod.music.Music;
 import dev.thephonemod.music.Spotify;
@@ -37,7 +37,6 @@ public final class Discs {
         SoundManager sounds = Minecraft.getInstance().getSoundManager();
         if (now != null && now.names.equals(names) && !now.isStopped() && sounds.isActive(now)) {
             if (t - hushedAt > 250L) {
-                // the game's background music would play right through it
                 hushedAt = t;
                 sounds.stop(null, SoundSource.MUSIC);
             }
@@ -100,7 +99,7 @@ public final class Discs {
             }
 
             this.fade = Math.max(0.0F, Math.min(1.0F, this.fade));
-            this.volume = this.fade * LOUDNESS * Config.mediaVolume;
+            this.volume = this.fade * LOUDNESS * MediaVolume.curve();
         }
     }
 }

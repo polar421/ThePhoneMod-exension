@@ -2,13 +2,11 @@ package dev.thephonemod.games.hd;
 
 import dev.thephonemod.games.Deck;
 
-// Playing cards out of the game's own letters and suits, and the ingots people bet with
 final class Cards {
     static final int W = 26, H = 36, SMALL_W = 20, SMALL_H = 28;
     static final int[] WORTH = {5, 25, 100, 500, 1000};
     static final String[] MONEY = {"copper_ingot", "iron_ingot", "gold_ingot", "emerald", "diamond"};
     private static final int RED = 0xFFC4241C, BLACK = 0xFF202020, EDGE = 0xFF6E675C;
-    // where spades, hearts, clubs and diamonds are in the font
     private static final int[] SUIT_X = {13, 15, 14, 0}, SUIT_Y = {17, 17, 17, 18};
     private static final Scene3D.Tex[] MADE = new Scene3D.Tex[106];
     private static int age = -1;
@@ -32,7 +30,6 @@ final class Cards {
         c.tint(0xFFFFFFFF);
     }
 
-    // the font's club looks too much like its spade
     private static void club(Canvas c, float x, float y, float s, int col) {
         c.rect(x + 2.5F * s, y, 2 * s, 3 * s, col);
         c.rect(x + 2 * s, y + 0.5F * s, 3 * s, 2 * s, col);
@@ -62,7 +59,6 @@ final class Cards {
         }
         suit(c, suit, w - 10, 3, 8, col);
         if (rank >= 9 && rank < 12) {
-            // a villager, Alex and Steve with a golden helmet
             Scene3D.Tex t = rank == 9 ? Mc.part("entity/villager/villager", 64, 8, 8, 8, 10) : Mc.part(rank == 10 ? "entity/player/wide/alex" : "entity/player/wide/steve", 64, 8, 8, 8, 8);
             int tall = rank == 9 ? 20 : 16, y = rank == 9 ? 13 : 16;
             c.rect(4, y - 1, 18, tall + 2, col);
@@ -92,7 +88,6 @@ final class Cards {
         return MADE[i];
     }
 
-    // flip goes from 0, face down, to 1
     static void draw(Canvas c, int card, float x, float y, boolean small, float flip) {
         float w = small ? SMALL_W : W, h = small ? SMALL_H : H, wide = w * Math.max(0.04F, Math.abs((float)Math.cos(flip * Math.PI)));
         x += (w - wide) / 2;
@@ -100,7 +95,6 @@ final class Cards {
         c.pic(tex(flip < 0.5F ? -1 : card, small), x, y, wide, h);
     }
 
-    // a heap of ingots that is worth this much
     static void pile(Canvas c, int chips, float x, float y, float size, int most) {
         int[] all = new int[most];
         int n = 0;

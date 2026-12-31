@@ -80,7 +80,6 @@ abstract class RelaySocial extends RelayCore {
         return !this.blockedEither(to, from) && (!this.contactsOnly.contains(to) || this.hasAdded(to, from));
     }
 
-    // in a group, knowing whoever made it is enough
     boolean mayCall(UUID to, UUID from, UUID owner) {
         Session o = this.online.get(to);
         return o != null && o.anyoneCalls || this.hasAdded(to, from) || owner != null && (owner.equals(to) || this.hasAdded(to, owner));

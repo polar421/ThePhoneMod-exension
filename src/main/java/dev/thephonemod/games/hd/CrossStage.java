@@ -7,7 +7,6 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 
 public final class CrossStage extends Stage {
-    // Someone to play as, free once you have come this far
     private record Hero(String name, String model, String tex, float size, int need) {
     }
 
@@ -98,8 +97,6 @@ public final class CrossStage extends Stage {
         return !this.game.over();
     }
 
-    // ---- touch and keys ----
-
     @Override
     public void press(float x, float y) {
         this.startX = x;
@@ -168,8 +165,6 @@ public final class CrossStage extends Stage {
         else if (dr > 0) this.go();
         return true;
     }
-
-    // ---- drawing ----
 
     @Override
     public void draw(Canvas c, float dt, boolean running) {
@@ -255,7 +250,6 @@ public final class CrossStage extends Stage {
         return n.equals("grass") ? Mc.grassSide() : Mc.block(n);
     }
 
-    // the same picture with its grain going sideways
     private Scene3D.Tex across(Scene3D.Tex t) {
         return this.lying.computeIfAbsent(t, k -> {
             int[] p = new int[t.w() * t.h()];
@@ -264,7 +258,6 @@ public final class CrossStage extends Stage {
         });
     }
 
-    // leaves without holes, as with fast graphics
     private Scene3D.Tex solid(Scene3D.Tex t) {
         return this.filled.computeIfAbsent(t, k -> {
             int[] p = t.px().clone();
@@ -282,7 +275,6 @@ public final class CrossStage extends Stage {
         });
     }
 
-    // the ground of one row: the part you can walk on is lit, both sides lie in the shade
     private void strip(Scene3D.Tex top, Scene3D.Tex side, float y, float z, float light, float deep) {
         float e = CrossGame.SIDE + 0.5F;
         this.s.box(top, side, side, light, Scene3D.NORMAL, -e, y - deep, z - 0.5F, e, y, z + 0.5F, 16);
@@ -377,7 +369,6 @@ public final class CrossStage extends Stage {
         this.s.box(t, lt, x0, y0, z0, x1, y1, z1);
     }
 
-    // cars and trucks, built the way people build them out of blocks; in the Nether they are ravagers
     private void car(Zone z, CrossGame.Row r, int i, float x, int n) {
         Scene3D s = this.s;
         int look = r.look[i];
@@ -467,7 +458,6 @@ public final class CrossStage extends Stage {
         Scene3D.Tex flow = lava ? Mc.moving("block/lava_still", this.time, 8) : Mc.moving("block/water_still", this.time, 10);
         for (int k = 0; k < 3; k++) {
             float x0 = k == 0 ? -4.5F : k == 1 ? -13.5F : 4.5F, x1 = k == 0 ? 4.5F : k == 1 ? -4.5F : 13.5F, lt = k == 0 ? 1 : 0.78F;
-            // one block of water is one picture; the blue comes from the game's own tint
             for (float x = x0; x < x1; x++) {
                 s.tint = lava ? 0xFFFFFF : 0x6FA3FF;
                 s.flat(flow, lt * (lava ? 1 : 1.15F), Scene3D.NORMAL, x, -0.26F, n - 0.5F, x + 1, n + 0.5F);
@@ -503,7 +493,6 @@ public final class CrossStage extends Stage {
         }
     }
 
-    // a log dips a little under whoever stands on it
     private float press(CrossGame g, CrossGame.Row r, int i) {
         return g.row() == r.number && g.hop() >= 1 && Math.abs(g.exactX() - r.where(i, g.time())) < r.length[i] / 2 ? 0.06F : 0;
     }
@@ -581,7 +570,6 @@ public final class CrossStage extends Stage {
         this.s.wash = 0;
     }
 
-    // circles above whoever stands still for too long, then dives
     private void phantom(CrossGame g) {
         float near = g.phantom();
         boolean took = g.end() == CrossGame.End.PHANTOM;
@@ -609,8 +597,6 @@ public final class CrossStage extends Stage {
         this.s.pop();
         if (!took) this.s.shadow(x, 0.05F, z, 0.8F);
     }
-
-    // ---- words ----
 
     private void hud(Canvas c, CrossGame g, float dt) {
         float mid = W / 2F;

@@ -41,7 +41,7 @@ public final class Spotify {
     private static final String SCOPES = "playlist-read-private playlist-read-collaborative user-read-playback-state user-modify-playback-state user-library-read user-library-modify playlist-modify-private playlist-modify-public";
     private static final String API = "https://api.spotify.com/v1/";
     public static final int MAX_SET = 20;
-    private static final String NOT_INVITED = "This Spotify account needs access first. Ask an owner of The Phone Mod to add its email. YouTube and SoundCloud work without it";
+    private static final String NOT_INVITED = "You're signed in, but Spotify only lets accounts on The Phone Mod's list in. Ask an owner to add your Spotify email. It starts working by itself after that. YouTube and SoundCloud work without it";
     private static final String OWNER = "Spotify paused The Phone Mod's access because the app's owner has no Premium right now";
     private static final String NO_DEVICE = "No active Spotify device. Open Spotify on this computer or your phone, then try again";
     private static final String PREMIUM = "Spotify Premium is required to control playback from here";
@@ -239,6 +239,19 @@ public final class Spotify {
         return !Accounts.get("spotify.refresh").isEmpty();
     }
 
+    public static boolean blocked() {
+        return signedIn() && (error.equals(NOT_INVITED) || error.equals(OWNER));
+    }
+
+    private static void letIn() {
+        if (blocked()) {
+            error = "";
+            loadPlaylists();
+        } else if (error.equals(GONE)) {
+            error = "";
+        }
+    }
+
     public static boolean active() {
         return signedIn() && nowTitle != null;
     }
@@ -349,7 +362,6 @@ public final class Spotify {
                         }
                     });
                 } catch (SocketException | SocketTimeoutException e) {
-                    // browsers open spare connections and leave them silent
                     if (srv.isClosed() || System.currentTimeMillis() > until) {
                         throw e;
                     }
@@ -424,7 +436,7 @@ public final class Spotify {
                 } else {
                     save(r.json());
                     error = "";
-                    ThePhoneMod.ui().toast("Spotify connected");
+                    ThePhoneMod.ui().toast("Signed in to Spotify");
                     loadPlaylists();
                     nextPoll = 0L;
                 }
@@ -739,7 +751,6 @@ public final class Spotify {
         progressAt = System.currentTimeMillis();
         nowPlaying = !pause;
         if (pause) {
-            // no device left means there is nothing to pause
             api("PUT", "me/player/pause", "", r -> after(r.status() == 404 ? new Web.Reply(204, "") : r));
         } else {
             order("PUT", "me/player/play", "", Spotify::after);
@@ -795,6 +806,10 @@ public final class Spotify {
             boolean phoneUp = Compat.phoneOpen();
             nextPoll = System.currentTimeMillis() + (phoneUp ? 5000 : 20000);
             api("GET", "me/player", "", r -> {
+                if (r.ok()) {
+                    letIn();
+                }
+
                 if (r.status() != 204 && r.ok()) {
                     JsonObject j = r.json();
                     JsonObject item = Web.obj(j, "item");
@@ -832,7 +847,7 @@ public final class Spotify {
                     deviceId = Web.str(dev, "id", deviceId);
                     if (!device.isEmpty()) {
                         hadDevice = true;
-                        if (error.equals(NO_DEVICE) || error.equals(GONE)) {
+                        if (error.equals(NO_DEVICE)) {
                             error = "";
                         }
                     }
@@ -852,9 +867,6 @@ public final class Spotify {
                         nowPlaying = false;
                         device = "";
                         disallows.clear();
-                        if (error.equals(GONE)) {
-                            error = "";
-                        }
                     } else if (signedIn()) {
                         error = why(r);
                     }
