@@ -1,5 +1,6 @@
 package dev.thephonemod.video;
 
+import dev.thephonemod.net.Mine;
 import dev.thephonemod.proto.Mp4Check;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -38,7 +39,7 @@ public final class VideoStream {
             throw new IOException("not an MP4");
         }
 
-        String bad = Mp4Check.problem(mp4, 720, 1280);
+        String bad = Mp4Check.problem(mp4, Mine.HD_W, Mine.HD_H);
         if (bad != null) {
             throw new IOException(bad);
         }
@@ -52,7 +53,7 @@ public final class VideoStream {
         VideoCodecMeta vm = meta == null ? null : meta.getVideoCodecMeta();
         int w = vm != null && vm.getSize() != null ? vm.getSize().getWidth() : 144;
         int h = vm != null && vm.getSize() != null ? vm.getSize().getHeight() : 256;
-        if (w > 0 && h > 0 && w <= 720 && h <= 1280) {
+        if (w > 0 && h > 0 && w <= Mine.HD_W && h <= Mine.HD_H) {
             int num = meta == null ? 0 : meta.getTotalFrames();
             double secs = meta == null ? 0.0 : meta.getTotalDuration();
             int fps = num > 0 && secs > 0.0 ? (int)Math.round(num / secs) : 12;

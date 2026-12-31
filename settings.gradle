@@ -7,7 +7,7 @@ pluginManagement {
     }
 }
 rootProject.name = 'the-phone-mod'
-['26.3', '26.2', '1.21.11', '1.21.1', '1.21.1-neoforge'].each { v ->
+['26.4', '26.3', '26.2', '1.21.11', '1.21.1', '1.21.1-neoforge'].each { v ->
     include v
     def dir = file("versions/${v}")
     dir.mkdirs()

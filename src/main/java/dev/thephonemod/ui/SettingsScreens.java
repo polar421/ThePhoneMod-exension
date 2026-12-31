@@ -325,9 +325,9 @@ abstract class SettingsScreens extends ShareScreens {
     private int drawConnectedAccounts(Gfx g, int y) {
         int x = this.sx + 6;
         int w = this.sw - 12;
-        y = this.accountSection(g, x, y, w, "GOOGLE", "BlockCast subscriptions and likes, and your YouTube live chat in Stream.");
+        y = this.accountSection(g, x, y, w, "GOOGLE", "Your YouTube playlists in Music, and your live chat in Stream.");
         y = this.drawAccount(g, x, y, w, true) + 6;
-        y = this.accountSection(g, x, y, w, "TWITCH", "Who's live and who you follow in BlockCast, and sending in Twitch chats.");
+        y = this.accountSection(g, x, y, w, "TWITCH", "Sending in your Twitch chat from Stream.");
         y = this.drawAccount(g, x, y, w, false) + 6;
         y = this.accountSection(g, x, y, w, "SPOTIFY", "Control your Spotify app from Music. Pausing and skipping need Premium.");
         y = this.drawSpotifyAccount(g, x, y, w) + 4;
@@ -719,10 +719,15 @@ abstract class SettingsScreens extends ShareScreens {
 
     private int drawPrivacySettings(Gfx g, int y) {
         y = this.section(g, y, "WHO CAN REACH YOU");
-        y = this.toggle(g, y, "Texts & calls from", Config.contactsOnly ? "Contacts" : "Anyone", () -> {
+        y = this.toggle(g, y, "Texts from", Config.contactsOnly ? "Contacts" : "Anyone", () -> {
             Config.contactsOnly = !Config.contactsOnly;
             ThePhoneMod.sendPrivacy();
-            this.toast(Config.contactsOnly ? "Only people you've added can text or call" : "Anyone can text or call you");
+            this.toast(Config.contactsOnly ? "Only people you've added can text you" : "Anyone can text you");
+        });
+        y = this.toggle(g, y, "Calls from", Config.anyoneCalls ? "Anyone" : "Contacts", () -> {
+            Config.anyoneCalls = !Config.anyoneCalls;
+            ThePhoneMod.sendPrivacy();
+            this.toast(Config.anyoneCalls ? "Anyone can call you" : "Only people you've added can call you");
         });
         if (Directory.supported) {
             y = this.toggle(

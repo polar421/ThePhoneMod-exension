@@ -178,16 +178,7 @@ public final class Bets {
         bet = null;
         int back = end == End.WON ? pays(b.stake, b.offer.times) : end == End.DRAW ? b.stake : 0;
         int profit = back - b.stake;
-        Config.coins += back;
-        if (profit > 0) {
-            Config.hold("bets.today", DAY_LIMIT - left() + profit);
-            Config.hold("bets.day", today());
-            Config.hold("bets.won", Config.num("bets.won", 0) + profit);
-        } else if (profit < 0) {
-            Config.hold("bets.lost", Config.num("bets.lost", 0) - profit);
-        }
-
-        Config.save();
+        payOut(b.stake, back);
         last = profit > 0 ? "+" + profit : String.valueOf(profit);
         lastWon = end == End.WON;
         lastAt = System.currentTimeMillis();
@@ -199,6 +190,20 @@ public final class Bets {
             case LOST -> ThePhoneMod.ui().toast("Bet lost, -" + b.stake);
             case DRAW -> ThePhoneMod.ui().toast("No winner, coins back");
         }
+    }
+
+    public static void payOut(int staked, int back) {
+        int profit = back - staked;
+        Config.coins += back;
+        if (profit > 0) {
+            Config.hold("bets.today", DAY_LIMIT - left() + profit);
+            Config.hold("bets.day", today());
+            Config.hold("bets.won", Config.num("bets.won", 0) + profit);
+        } else if (profit < 0) {
+            Config.hold("bets.lost", Config.num("bets.lost", 0) - profit);
+        }
+
+        Config.save();
     }
 
     public static String result() {

@@ -4,7 +4,6 @@ import dev.thephonemod.ThePhoneMod;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 
@@ -22,6 +21,7 @@ public final class PlaySounds {
         Map.entry("boom", new Sound("entity.generic.explode", 1.1F, 0.2F, 0.3F)),
         Map.entry("place", new Sound("block.stone.place", 0.9F, 0.15F, 0.6F)),
         Map.entry("turn", new Sound("item.book.page_turn", 1.2F, 0.15F, 0.35F)),
+        Map.entry("chips", new Sound("block.chain.place", 1.5F, 0.15F, 0.45F)),
         Map.entry("win", new Sound("ui.toast.challenge_complete", 1.0F, 0.0F, 0.5F)),
         Map.entry("dig", new Sound("block.stone.hit", 0.9F, 0.2F, 0.6F)),
         Map.entry("break", new Sound("block.stone.break", 0.9F, 0.2F, 0.7F)),
@@ -59,7 +59,7 @@ public final class PlaySounds {
         float v = Math.min(1.0F, volume * PhoneSounds.volume() * 100.0F / PhoneSounds.DEFAULT_VOLUME);
         if (v > 0.002F) {
             SoundEvent e = EVENTS.computeIfAbsent(id, i -> SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("minecraft", i)));
-            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(e, Math.max(0.5F, Math.min(2.0F, pitch)), v));
+            Minecraft.getInstance().getSoundManager().play(Shims.ui(e, Math.max(0.5F, Math.min(2.0F, pitch)), v));
         }
     }
 }

@@ -30,7 +30,6 @@ import java.security.spec.X509EncodedKeySpec;
 import java.time.LocalTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
@@ -117,6 +116,7 @@ abstract class RelayCore {
 
     static volatile java.util.function.Consumer<String> sink;
     final Moving moving = new Moving(this);
+    final DiscordList discord = new DiscordList(this);
     volatile boolean hosted;
     volatile boolean hostedDone;
     volatile ServerSocket listening;
@@ -129,6 +129,8 @@ abstract class RelayCore {
     abstract void screen(Session s, byte[] pl);
 
     abstract void watchScreens(Session s, Proto.Reader r) throws IOException;
+
+    abstract void sees(Session s, Proto.Reader r) throws IOException;
 
     abstract void text(Session s, UUID to, long id, String txt, byte[] extra);
 
@@ -1420,6 +1422,10 @@ abstract class RelayCore {
 
     private static final byte VIDEO_RATE = 120;
     private static final int MEDIA_BYTES = 6_000_000;
+    private static final byte SEES = -24;
+    private static final byte HD_MINE = -20;
+    private static final byte MINE_LIMIT = -88;
+    private static final byte ANYONE_CALLS = -26;
     private static final byte SCREEN = -22;
     private static final byte WATCH_SCREENS = -23;
 
@@ -1479,7 +1485,9 @@ abstract class RelayCore {
         volatile int screenWatchers;
         final RateLimit screens = new RateLimit(120000.0, 240000.0);
         final Set<UUID> lookSentTo = ConcurrentHashMap.newKeySet();
-        final RateLimit looks = new RateLimit(2.0, 8.0);
+        final RateLimit looks = new RateLimit(4.0, 20.0);
+        volatile Set<Long> sees = Set.of();
+        volatile boolean anyoneCalls;
         volatile String modVersion;
         volatile String mcVersion;
         final RateLimit texts = new RateLimit(3.0, 20.0);
@@ -1501,6 +1509,7 @@ abstract class RelayCore {
         final RateLimit searches = new RateLimit(0.05, 3.0);
         volatile long watchingMine;
         volatile boolean bigMine;
+        volatile boolean hdMine;
         volatile long mineSending;
         volatile long readingPost;
         final RateLimit backups = new RateLimit(0.05, 3.0);
@@ -1737,6 +1746,16 @@ abstract class RelayCore {
                             RelayCore.this.moving.bring(this, f.reader());
                         } else if (!this.closing && f.type() == SCREEN) {
                             RelayCore.this.screen(this, f.payload());
+                        } else if (!this.closing && f.type() == DiscordList.ASK) {
+                            RelayCore.this.discord.ask(this, f.reader());
+                        } else if (!this.closing && f.type() == ANYONE_CALLS) {
+                            this.anyoneCalls = f.reader().z();
+                        } else if (!this.closing && f.type() == HD_MINE && f.payload().length > 0) {
+                            this.bigMine = true;
+                            this.hdMine = true;
+                            this.send(MINE_LIMIT, Proto.w().i(RelayMine.HD_BYTES).done());
+                        } else if (!this.closing && f.type() == SEES) {
+                            RelayCore.this.sees(this, f.reader());
                         } else if (!this.closing && f.type() == WATCH_SCREENS) {
                             RelayCore.this.watchScreens(this, f.reader());
                         } else if (!this.closing) {

@@ -80,6 +80,12 @@ abstract class RelaySocial extends RelayCore {
         return !this.blockedEither(to, from) && (!this.contactsOnly.contains(to) || this.hasAdded(to, from));
     }
 
+    // in a group, knowing whoever made it is enough
+    boolean mayCall(UUID to, UUID from, UUID owner) {
+        Session o = this.online.get(to);
+        return o != null && o.anyoneCalls || this.hasAdded(to, from) || owner != null && (owner.equals(to) || this.hasAdded(to, owner));
+    }
+
     synchronized boolean hasBlocked(UUID who, UUID other) {
         Set<UUID> b = this.blocked.get(who);
         return b != null && b.contains(other);
@@ -259,7 +265,7 @@ abstract class RelaySocial extends RelayCore {
                     why = "More coins than a first backup can hold";
                 } else if (old != null && earned > old.earned()) {
                     double hours = Math.max(0L, now - old.savedAt()) / 3600000.0;
-                    if (earned - old.earned() > 4000.0 * hours + 3000.0) {
+                    if (earned - old.earned() > 12000.0 * hours + 20000.0) {
                         why = "Coins grew faster than the games pay; it will back up again later";
                     }
                 }

@@ -16,7 +16,7 @@ import dev.thephonemod.media.Avatars;
 import dev.thephonemod.media.Images;
 import dev.thephonemod.media.Photos;
 import dev.thephonemod.media.Wallpaper;
-import dev.thephonemod.net.BlockCast;
+import dev.thephonemod.net.Videos;
 import dev.thephonemod.net.Directory;
 import dev.thephonemod.proto.Creators;
 import java.awt.image.BufferedImage;
@@ -512,7 +512,7 @@ abstract class ChatScreens extends CallScreens {
                         int cy = cursor + 2 + replyH;
                         if (!shared.thumb().isEmpty()) {
                             int th = (bw - 4) * 9 / 16;
-                            Images.LiveTexture t = BlockCast.thumb(shared.thumb());
+                            Images.LiveTexture t = Videos.thumb(shared.thumb());
                             if (t != null && t.prepare()) {
                                 CallScreens.cover(g, t, bx + 2, cy, bw - 4, th);
                             } else {
@@ -1215,10 +1215,11 @@ abstract class ChatScreens extends CallScreens {
         List<PhoneData.Contact> waiting = picking ? List.of() : ThePhoneMod.data.pending();
         if (!requests.isEmpty() || !mutual.isEmpty() || !waiting.isEmpty() || !picking && !ThePhoneMod.data.blocked.isEmpty()) {
             int rowH = 26;
+            int askH = 31;
             int headH = 12;
             Map<UUID, String> blockedList = picking ? Map.of() : ThePhoneMod.data.blocked;
             long favCount = mutual.stream().filter(c -> Config.isFavorite(c.id)).count();
-            int sum = (requests.isEmpty() ? 0 : headH + requests.size() * rowH)
+            int sum = (requests.isEmpty() ? 0 : headH + requests.size() * askH)
                 + (mutual.isEmpty() ? 0 : headH + mutual.size() * rowH)
                 + (favCount > 0L ? headH : 0)
                 + (waiting.isEmpty() ? 0 : headH + waiting.size() * 20)
@@ -1232,19 +1233,22 @@ abstract class ChatScreens extends CallScreens {
                 y += headH;
 
                 for (PhoneData.Contact c : requests) {
-                    this.avatar(g, c.id, c.shown(), this.sx + 14, y + 13, 9);
-                    this.hit(this.sx, y, this.sx + 25, y + rowH, () -> this.openPerson(c.id));
-                    int bw = 34;
-                    int bx = this.sx + this.sw - bw - 5;
-                    this.fitText(g, Crown.on(c.id, c.shown()), this.sx + 27, y + 4, bx - this.sx - 31, -1);
-                    g.textScaled(this.ellipsize("added you", (int)((bx - this.sx - 31) / 0.75F)), this.sx + 27, y + 15, 0.75F, 0xFF9A9AA4);
-                    this.button(g, bx, y + 6, bw, 14, "Add", 0xFF2F7CF6, -1, () -> {
+                    this.avatar(g, c.id, c.shown(), this.sx + 14, y + 15, 9);
+                    int bx = this.sx + 27;
+                    int bw = (this.sw - 35) / 2;
+                    this.fitText(g, Crown.on(c.id, c.shown()), bx, y + 3, this.sw - 32, -1);
+                    this.hit(this.sx, y, this.sx + this.sw, y + askH, () -> this.openChat(c.id));
+                    this.hit(this.sx, y, this.sx + 25, y + askH, () -> this.openPerson(c.id));
+                    this.button(g, bx, y + 15, bw, 12, "Add", 0xFF2F7CF6, -1, () -> {
                         ThePhoneMod.addContact(c.id);
                         this.toast("You and " + c.shown() + " are now contacts");
                     });
-                    g.fill(this.sx + 27, y + rowH - 1, this.sx + this.sw, y + rowH, 0xFF2A2A32);
-                    this.hit(this.sx, y, bx - 2, y + rowH, () -> this.openChat(c.id));
-                    y += rowH;
+                    this.button(g, bx + bw + 3, y + 15, bw, 12, "Deny", 0xFF3A3A42, -1, () -> {
+                        ThePhoneMod.denyContact(c.id);
+                        this.toast(c.shown() + " was denied. They aren't told");
+                    });
+                    g.fill(this.sx + 27, y + askH - 1, this.sx + this.sw, y + askH, 0xFF2A2A32);
+                    y += askH;
                 }
             }
 

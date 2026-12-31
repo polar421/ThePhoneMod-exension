@@ -440,69 +440,59 @@ abstract class MitchScreens extends ArcadeScreens {
         }
     }
 
-    @Override
     void drawFullVideo(Gfx g) {
-        if (this.app != PhoneUiBase.App.MITCH_WATCH) {
-            super.drawFullVideo(g);
-        } else {
-            int W = g.width();
-            int H = g.height();
-            g.fill(0, 0, W, H, 0xFF000000);
-            this.sx = 0;
-            this.sy = 0;
-            this.sw = W;
-            this.sh = H;
-            if (!this.drawMitchPicture(g, 0, 0, W, H, true)) {
-                this.centered(g, !Mitch.channelLive && !Mitch.live ? "The stream has ended" : "Waiting for the picture...", W / 2, H / 2 - 4, 0xFF9A9AA4);
-            }
-
-            if (Mitch.channelLive || Mitch.streaming()) {
-                roundRect(g, 10, 10, 30, 12, 4, 0xFFFF3B4E);
-                this.centered(g, "LIVE", 25, 12, -1);
-                String v = Mitch.viewers + " watching";
-                roundRect(g, 44, 10, this.font().width(v) + 8, 12, 4, -1728053248);
-                g.text(v, 48, 12, -1);
-            }
-
-            this.drawMitchChatOverlay(g, 10, H - 10, Math.min(W / 2, 300), 6, 1.0F);
-            circle(g, W - 14, 14, 9, -1442840576);
-            Icons.centered(g, Icons.SHRINK, W - 14, 14.0F, 11.0F, -1);
-            this.hit(W - 24, 4, W - 4, 24, () -> this.videoFull = false);
+        int W = g.width();
+        int H = g.height();
+        g.fill(0, 0, W, H, 0xFF000000);
+        this.sx = 0;
+        this.sy = 0;
+        this.sw = W;
+        this.sh = H;
+        if (!this.drawMitchPicture(g, 0, 0, W, H, true)) {
+            this.centered(g, !Mitch.channelLive && !Mitch.live ? "The stream has ended" : "Waiting for the picture...", W / 2, H / 2 - 4, 0xFF9A9AA4);
         }
+
+        if (Mitch.channelLive || Mitch.streaming()) {
+            roundRect(g, 10, 10, 30, 12, 4, 0xFFFF3B4E);
+            this.centered(g, "LIVE", 25, 12, -1);
+            String v = Mitch.viewers + " watching";
+            roundRect(g, 44, 10, this.font().width(v) + 8, 12, 4, -1728053248);
+            g.text(v, 48, 12, -1);
+        }
+
+        this.drawMitchChatOverlay(g, 10, H - 10, Math.min(W / 2, 300), 6, 1.0F);
+        circle(g, W - 14, 14, 9, -1442840576);
+        Icons.centered(g, Icons.SHRINK, W - 14, 14.0F, 11.0F, -1);
+        this.hit(W - 24, 4, W - 4, 24, () -> this.videoFull = false);
     }
 
-    @Override
     void drawSidewaysVideo(Gfx g) {
-        if (this.app != PhoneUiBase.App.MITCH_WATCH) {
-            super.drawSidewaysVideo(g);
-        } else {
-            g.fill(this.sx, this.sy, this.sx + this.sw, this.sy + this.sh, 0xFF000000);
-            int L = this.sh;
-            int S = this.sw;
-            int vw = L;
-            int vh = S;
-            int ox = 0;
-            int oy = 0;
-            g.pushTurned(this.sx + this.sw, this.sy);
-            if (!this.drawMitchPicture(g, 0, 0, L, S, true)) {
-                this.centeredScaled(
-                    g, !Mitch.channelLive && !Mitch.live ? "The stream has ended" : "Waiting for the picture...", L / 2, S / 2 - 3, 0.7F, 0xFF9A9AA4
-                );
-            }
-
-            if (Mitch.channelLive || Mitch.streaming()) {
-                roundRect(g, ox + 4, oy + 4, 22, 9, 3, 0xFFFF3B4E);
-                this.centeredScaled(g, "LIVE", ox + 15, oy + 6, 0.6F, -1);
-            }
-
-            this.drawMitchChatOverlay(g, ox + 4, oy + vh - 4, vw / 2, 4, 0.55F);
-            circle(g, L - 9, 9, 6, -1442840576);
-            Icons.centered(g, Icons.ROTATE, L - 9, 9.0F, 8.0F, -1);
-            g.pop();
-            int baseX = this.sx + this.sw;
-            int baseY = this.sy;
-            this.hit(baseX - 16, baseY + L - 16, baseX, baseY + L, () -> this.videoSideways = false);
+        g.fill(this.sx, this.sy, this.sx + this.sw, this.sy + this.sh, 0xFF000000);
+        int L = this.sh;
+        int S = this.sw;
+        int vw = L;
+        int vh = S;
+        int ox = 0;
+        int oy = 0;
+        g.pushTurned(this.sx + this.sw, this.sy);
+        if (!this.drawMitchPicture(g, 0, 0, L, S, true)) {
+            this.centeredScaled(
+                g, !Mitch.channelLive && !Mitch.live ? "The stream has ended" : "Waiting for the picture...", L / 2, S / 2 - 3, 0.7F, 0xFF9A9AA4
+            );
         }
+
+        if (Mitch.channelLive || Mitch.streaming()) {
+            roundRect(g, ox + 4, oy + 4, 22, 9, 3, 0xFFFF3B4E);
+            this.centeredScaled(g, "LIVE", ox + 15, oy + 6, 0.6F, -1);
+        }
+
+        this.drawMitchChatOverlay(g, ox + 4, oy + vh - 4, vw / 2, 4, 0.55F);
+        circle(g, L - 9, 9, 6, -1442840576);
+        Icons.centered(g, Icons.ROTATE, L - 9, 9.0F, 8.0F, -1);
+        g.pop();
+        int baseX = this.sx + this.sw;
+        int baseY = this.sy;
+        this.hit(baseX - 16, baseY + L - 16, baseX, baseY + L, () -> this.videoSideways = false);
     }
 
     public boolean watchingStream() {

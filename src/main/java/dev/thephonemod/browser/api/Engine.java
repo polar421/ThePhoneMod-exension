@@ -135,6 +135,10 @@ public interface Engine {
         void signIn(String host, String realm, BiConsumer<String, String> resp);
 
         void crashed();
+
+        void closed();
+
+        void news(String name, String what);
     }
 
     int DOWNLOAD_RUNNING = 0;

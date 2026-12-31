@@ -3,6 +3,7 @@ package dev.thephonemod.music;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.net.Accounts;
@@ -13,6 +14,8 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -27,17 +30,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.Map.Entry;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 
 public final class Spotify {
     static final int PORT = 43819;
-    static final String REDIRECT = "http://127.0.0.1:43819/callback";
+    static final String REDIRECT = "http://127.0.0.1:" + PORT + "/callback";
+    private static final String ACCOUNTS = "https://accounts.spotify.com/";
     private static final String SCOPES = "playlist-read-private playlist-read-collaborative user-read-playback-state user-modify-playback-state user-library-read user-library-modify playlist-modify-private playlist-modify-public";
-    private static final String REAL_API = "https://api.spotify.com/v1/";
     private static final String API = "https://api.spotify.com/v1/";
     public static final int MAX_SET = 20;
-    private static final String NOT_INVITED = "Spotify hasn't let your account use The Phone Mod yet. YouTube and SoundCloud work without it";
+    private static final String NOT_INVITED = "This Spotify account needs access first. Ask an owner of The Phone Mod to add its email. YouTube and SoundCloud work without it";
+    private static final String OWNER = "Spotify paused The Phone Mod's access because the app's owner has no Premium right now";
+    private static final String NO_DEVICE = "No active Spotify device. Open Spotify on this computer or your phone, then try again";
+    private static final String PREMIUM = "Spotify Premium is required to control playback from here";
+    private static final String AGAIN = "Sign in to Spotify again (Account) to allow this";
+    private static final String GONE = "Couldn't reach Spotify. Try again in a moment";
     public static String nowUri = "";
     public static String nowImage = "";
     public static String myId = "";
@@ -47,6 +56,8 @@ public final class Spotify {
     public static final Set<String> explicitIds = Collections.synchronizedSet(new HashSet<>());
     private static final Set<String> likeChecked = Collections.synchronizedSet(new HashSet<>());
     private static boolean hadDevice;
+    private static String deviceId = "";
+    private static final List<Consumer<String>> asking = new ArrayList<>();
     public static volatile boolean waiting;
     public static String error = "";
     public static final List<Playlist> playlists = new ArrayList<>();
@@ -153,7 +164,7 @@ public final class Spotify {
 
             done.accept(null);
         } else {
-            done.accept(r.status() != 403 && r.status() != 401 ? r.error() : "Sign in to Spotify again (Account) to let The Phone Mod add to your Liked Songs");
+            done.accept(why(r));
         }
     }
 
@@ -250,10 +261,10 @@ public final class Spotify {
                 challenge = Base64.getUrlEncoder()
                     .withoutPadding()
                     .encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
-                server = new ServerSocket(43819, 4, InetAddress.getLoopbackAddress());
+                server = new ServerSocket(PORT, 16, InetAddress.getByName("127.0.0.1"));
                 server.setSoTimeout(300000);
             } catch (Exception e) {
-                error = "Couldn't get ready for Spotify's sign-in (port 43819 busy?)";
+                error = "Couldn't get ready for Spotify's sign-in. Something else is using port " + PORT;
                 return;
             }
 
@@ -264,14 +275,12 @@ public final class Spotify {
             t.setDaemon(true);
             t.start();
             Compat.openUrl(
-                "https://accounts.spotify.com/authorize?response_type=code&client_id="
+                ACCOUNTS + "authorize?response_type=code&client_id="
                     + Web.enc(client)
                     + "&scope="
-                    + Web.enc(
-                        "playlist-read-private playlist-read-collaborative user-read-playback-state user-modify-playback-state user-library-read user-library-modify playlist-modify-private playlist-modify-public"
-                    )
+                    + Web.enc(SCOPES)
                     + "&redirect_uri="
-                    + Web.enc("http://127.0.0.1:43819/callback")
+                    + Web.enc(REDIRECT)
                     + "&code_challenge_method=S256&code_challenge="
                     + challenge
                     + "&state="
@@ -294,10 +303,12 @@ public final class Spotify {
     }
 
     private static void listen(ServerSocket srv, String st, String verifier, String client) {
+        long until = System.currentTimeMillis() + 300000L;
+
         try {
             while (!srv.isClosed()) {
                 try (Socket s = srv.accept()) {
-                    s.setSoTimeout(5000);
+                    s.setSoTimeout(1500);
                     InputStream in = s.getInputStream();
                     StringBuilder line = new StringBuilder();
 
@@ -314,7 +325,12 @@ public final class Spotify {
                     }
 
                     Map<String, String> q = query(where);
-                    boolean ok = st.equals(q.get("state")) && q.containsKey("code");
+                    if (!st.equals(q.get("state"))) {
+                        reply(s.getOutputStream(), 400, "This is an old sign-in page. Use the newest one, or try again from the phone.");
+                        continue;
+                    }
+
+                    boolean ok = q.containsKey("code");
                     reply(
                         s.getOutputStream(),
                         200,
@@ -332,17 +348,23 @@ public final class Spotify {
                             error = err != null && err.contains("denied") ? "Sign-in was cancelled" : "Spotify sign-in didn't finish";
                         }
                     });
+                } catch (SocketException | SocketTimeoutException e) {
+                    // browsers open spare connections and leave them silent
+                    if (srv.isClosed() || System.currentTimeMillis() > until) {
+                        throw e;
+                    }
+
+                    continue;
                 }
 
                 return;
             }
         } catch (Exception e) {
             Minecraft.getInstance().execute(() -> {
-                if (waiting) {
+                if (waiting && server == srv) {
+                    cancelSignIn();
                     error = "Spotify sign-in timed out";
                 }
-
-                waiting = false;
             });
         }
     }
@@ -379,7 +401,7 @@ public final class Spotify {
 
     private static void exchange(String code, String verifier, String client) {
         Web.post(
-            "https://accounts.spotify.com/api/token",
+            ACCOUNTS + "api/token",
             "application/x-www-form-urlencoded",
             Web.form(
                 Map.of(
@@ -388,7 +410,7 @@ public final class Spotify {
                     "code",
                     code,
                     "redirect_uri",
-                    "http://127.0.0.1:43819/callback",
+                    REDIRECT,
                     "client_id",
                     client,
                     "code_verifier",
@@ -398,9 +420,10 @@ public final class Spotify {
             Map.of(),
             r -> {
                 if (!r.ok()) {
-                    error = r.error();
+                    error = r.status() == 0 ? GONE : "Spotify didn't finish the sign-in: " + r.error();
                 } else {
                     save(r.json());
+                    error = "";
                     ThePhoneMod.ui().toast("Spotify connected");
                     loadPlaylists();
                     nextPoll = 0L;
@@ -430,9 +453,20 @@ public final class Spotify {
         Accounts.set("spotify.expires", "");
         Accounts.set("spotify.scope", "");
         likedIds.clear();
+        likeChecked.clear();
         myId = "";
         playlists.clear();
+        loadingPlaylists = false;
+        results.clear();
+        lastQuery = "";
+        searchError = "";
+        closeAllPages();
         nowTitle = null;
+        nowPlaying = false;
+        device = "";
+        deviceId = "";
+        hadDevice = false;
+        error = "";
     }
 
     private static void token(Consumer<String> then) {
@@ -448,42 +482,100 @@ public final class Spotify {
         if (!t.isEmpty() && System.currentTimeMillis() < exp) {
             then.accept(t);
         } else if (signedIn() && offered()) {
-            Web.post(
-                "https://accounts.spotify.com/api/token",
-                "application/x-www-form-urlencoded",
-                Web.form(Map.of("grant_type", "refresh_token", "refresh_token", Accounts.get("spotify.refresh"), "client_id", Google.spotifyClientId)),
-                Map.of(),
-                r -> {
-                    if (r.ok()) {
-                        save(r.json());
-                        then.accept(Accounts.get("spotify.token"));
-                    } else {
-                        if (r.status() == 400) {
-                            signOut();
-                            error = "Your Spotify sign-in expired - connect again";
-                        }
-
-                        then.accept("");
-                    }
-                }
-            );
+            asking.add(then);
+            if (asking.size() == 1) {
+                refresh();
+            }
         } else {
             then.accept("");
         }
     }
 
-    // Spotify answers 403 with plain text when an account isn't on the app's list
-    private static boolean notInvited(Web.Reply r) {
-        return r.status() == 403 && r.body().contains("registered");
+    private static void refresh() {
+        String used = Accounts.get("spotify.refresh");
+        Web.post(
+            ACCOUNTS + "api/token",
+            "application/x-www-form-urlencoded",
+            Web.form(Map.of("grant_type", "refresh_token", "refresh_token", used, "client_id", Google.spotifyClientId)),
+            Map.of(),
+            r -> {
+                if (used.equals(Accounts.get("spotify.refresh"))) {
+                    if (r.ok()) {
+                        save(r.json());
+                    } else if (r.body().contains("invalid_grant")) {
+                        signOut();
+                        error = "Your Spotify sign-in expired. Connect again";
+                    } else {
+                        Accounts.set("spotify.token", "");
+                        error = r.body().contains("invalid_client") ? "Spotify doesn't know this relay's app id. Tell whoever runs the relay" : GONE;
+                    }
+                }
+
+                List<Consumer<String>> all = List.copyOf(asking);
+                asking.clear();
+                String now = Accounts.get("spotify.token");
+                all.forEach(c -> c.accept(now));
+            }
+        );
+    }
+
+    private static String why(Web.Reply r) {
+        String b = r.body();
+        return switch (r.status()) {
+            case 0 -> b.equals("No connection") ? GONE : b;
+            case 401 -> AGAIN;
+            case 403 -> {
+                if (b.contains("owner of the app")) {
+                    yield OWNER;
+                }
+
+                if (b.contains("registered")) {
+                    yield NOT_INVITED;
+                }
+
+                if (b.contains("scope")) {
+                    yield AGAIN;
+                }
+
+                if (b.contains("PREMIUM") || b.contains("remium")) {
+                    yield PREMIUM;
+                }
+
+                yield b.contains("volume") ? "That device's volume can only be changed on the device itself" : "Spotify doesn't allow that right now";
+            }
+            case 404 -> b.contains("device") || b.contains("DEVICE") ? NO_DEVICE : r.error();
+            case 429 -> "Spotify is getting too many requests. Try again in " + Math.max(1, r.pause()) + " seconds";
+            default -> r.error();
+        };
     }
 
     private static void api(String method, String pth, String json, Consumer<Web.Reply> done) {
+        api(method, pth, json, done, true);
+    }
+
+    private static void api(String method, String pth, String json, Consumer<Web.Reply> done, boolean renew) {
         token(t -> {
             if (t.isEmpty()) {
-                done.accept(new Web.Reply(0, "Not connected to Spotify"));
-            } else {
-                Web.request(method, API + pth, json, Map.of("Authorization", "Bearer " + t), r -> done.accept(notInvited(r) ? new Web.Reply(0, NOT_INVITED) : r));
+                done.accept(new Web.Reply(0, error.isEmpty() ? "Not connected to Spotify" : error));
+                return;
             }
+
+            Web.request(method, API + pth, json, Map.of("Authorization", "Bearer " + t), r -> {
+                if (r.status() == 401 && renew) {
+                    if (t.equals(Accounts.get("spotify.token"))) {
+                        Accounts.set("spotify.token", "");
+                    }
+
+                    api(method, pth, json, done, false);
+                    return;
+                }
+
+                if (r.status() == 429) {
+                    nextPoll = Math.max(nextPoll, System.currentTimeMillis() + Math.max(5, r.pause()) * 1000L);
+                }
+
+                done.accept(r);
+            });
         });
     }
 
@@ -497,8 +589,9 @@ public final class Spotify {
                 r -> {
                     loadingPlaylists = false;
                     if (!r.ok()) {
-                        error = r.error();
+                        error = why(r);
                     } else {
+                        error = "";
                         playlists.clear();
                         playlists.add(new Playlist("liked", "Liked Songs", "You", "", -1));
                         if (myId.isEmpty()) {
@@ -537,7 +630,7 @@ public final class Spotify {
         if (p.uri().equals("liked")) {
             api("GET", "me/tracks?limit=50", "", r -> {
                 if (!r.ok()) {
-                    error = r.error();
+                    trouble(why(r));
                 } else {
                     StringBuilder uris = new StringBuilder("[");
 
@@ -557,43 +650,101 @@ public final class Spotify {
     }
 
     private static void startPlayback(String bdy) {
-        api("PUT", "me/player/play", bdy, r -> {
-            if (r.status() == 404) {
-                api("GET", "me/player/devices", "", d -> {
-                    JsonArray all = d.ok() ? Web.arr(d.json(), "devices") : new JsonArray();
-                    if (!all.isEmpty()) {
-                        hadDevice = true;
-                    }
+        order("PUT", "me/player/play", bdy, Spotify::after);
+    }
 
-                    if (all.isEmpty()) {
-                        error = "Open the Spotify app on this computer (or your phone) first, then try again";
-                    } else {
-                        String id = Web.str(all.get(0).getAsJsonObject(), "id", "");
-                        api("PUT", "me/player/play?device_id=" + Web.enc(id), bdy, rr -> after(rr));
-                    }
-                });
-            } else {
-                after(r);
+    private static void order(String method, String pth, String bdy, Consumer<Web.Reply> done) {
+        api(method, pth, bdy, r -> {
+            if (r.status() != 404) {
+                done.accept(r);
+                return;
             }
+
+            devices((all, bad) -> {
+                Device d = best(all);
+                if (d == null) {
+                    done.accept(bad == null ? r : new Web.Reply(0, bad));
+                } else {
+                    api(method, pth + (pth.contains("?") ? "&" : "?") + "device_id=" + Web.enc(d.id()), bdy, done);
+                }
+            });
+        });
+    }
+
+    public static void devices(BiConsumer<List<Device>, String> done) {
+        api("GET", "me/player/devices", "", r -> {
+            List<Device> all = new ArrayList<>();
+
+            for (JsonElement e : Web.arr(r.json(), "devices")) {
+                JsonObject o = e.getAsJsonObject();
+                String id = Web.str(o, "id", "");
+                if (!id.isEmpty() && !Web.str(o, "is_restricted", "").equals("true")) {
+                    all.add(new Device(id, Web.str(o, "name", "Spotify"), Web.str(o, "type", ""), Web.str(o, "is_active", "").equals("true")));
+                }
+            }
+
+            hadDevice |= !all.isEmpty();
+            done.accept(all, r.ok() ? (all.isEmpty() ? NO_DEVICE : null) : why(r));
+        });
+    }
+
+    private static Device best(List<Device> all) {
+        Device pick = null;
+
+        for (Device d : all) {
+            if (d.active()) {
+                return d;
+            }
+
+            if (pick == null || d.id().equals(deviceId) || d.type().equals("Computer") && !pick.id().equals(deviceId) && !pick.type().equals("Computer")) {
+                pick = d;
+            }
+        }
+
+        return pick;
+    }
+
+    public static void playOn(Device d) {
+        Music.stop();
+        api("PUT", "me/player", "{\"device_ids\":[" + new JsonPrimitive(d.id()) + "],\"play\":true}", r -> {
+            if (r.ok()) {
+                device = d.name();
+                deviceId = d.id();
+            }
+
+            after(r);
         });
     }
 
     private static void after(Web.Reply r) {
-        if (r.status() == 403) {
-            error = "Spotify only lets apps control playback with Spotify Premium";
-        } else if (!r.ok()) {
-            error = r.error();
-        } else {
+        if (r.ok()) {
             error = "";
+        } else {
+            trouble(why(r));
         }
 
-        nextPoll = System.currentTimeMillis() + 800L;
+        nextPoll = Math.max(System.currentTimeMillis() + 800L, r.status() == 429 ? nextPoll : 0L);
+    }
+
+    private static void trouble(String what) {
+        error = what;
+        if (Compat.phoneOpen()) {
+            ThePhoneMod.ui().toast(what);
+        }
     }
 
     public static boolean togglePause() {
         boolean pause = nowPlaying;
-        api("PUT", pause ? "me/player/pause" : "me/player/play", "", Spotify::after);
+        progressMs = positionMs();
+        progressAt = System.currentTimeMillis();
         nowPlaying = !pause;
+        if (pause) {
+            // no device left means there is nothing to pause
+            api("PUT", "me/player/pause", "", r -> after(r.status() == 404 ? new Web.Reply(204, "") : r));
+        } else {
+            order("PUT", "me/player/play", "", Spotify::after);
+        }
+
         return pause;
     }
 
@@ -604,7 +755,7 @@ public final class Spotify {
     }
 
     public static void skip(int by) {
-        api("POST", by > 0 ? "me/player/next" : "me/player/previous", "", Spotify::after);
+        order("POST", by > 0 ? "me/player/next" : "me/player/previous", "", Spotify::after);
     }
 
     public static long positionMs() {
@@ -678,8 +829,12 @@ public final class Spotify {
                     nowPlaying = j.has("is_playing") && j.get("is_playing").getAsBoolean();
                     JsonObject dev = Web.obj(j, "device");
                     device = Web.str(dev, "name", "");
+                    deviceId = Web.str(dev, "id", deviceId);
                     if (!device.isEmpty()) {
                         hadDevice = true;
+                        if (error.equals(NO_DEVICE) || error.equals(GONE)) {
+                            error = "";
+                        }
                     }
 
                     volume = (int)Web.num(dev, "volume_percent", volume);
@@ -694,7 +849,14 @@ public final class Spotify {
                         nowTitle = null;
                         nowUri = "";
                         nowImage = "";
+                        nowPlaying = false;
+                        device = "";
                         disallows.clear();
+                        if (error.equals(GONE)) {
+                            error = "";
+                        }
+                    } else if (signedIn()) {
+                        error = why(r);
                     }
                 }
             });
@@ -716,7 +878,7 @@ public final class Spotify {
                 searching = false;
                 results.clear();
                 if (!r.ok()) {
-                    searchError = r.error();
+                    searchError = why(r);
                 } else {
                     for (JsonElement e : Web.arr(Web.obj(r.json(), t + "s"), "items")) {
                         if (e.isJsonObject()) {
@@ -810,7 +972,14 @@ public final class Spotify {
                 });
                 break;
             case "artist":
-                api("GET", "artists/" + Web.enc(id) + "/top-tracks", "", r -> addTracks(p, r));
+                api("GET", "artists/" + Web.enc(id) + "/top-tracks", "", r -> {
+                    if (r.status() == 403 || r.status() == 404) {
+                        String q = "artist:\"" + it.name().replace("\"", "") + "\"";
+                        api("GET", "search?type=track&limit=10&q=" + Web.enc(q), "", rr -> addTracks(p, rr));
+                    } else {
+                        addTracks(p, r);
+                    }
+                });
                 api("GET", "artists/" + Web.enc(id) + "/albums?include_groups=album,single&limit=10", "", r -> {
                     if (r.ok()) {
                         for (JsonElement e : Web.arr(r.json(), "items")) {
@@ -856,9 +1025,13 @@ public final class Spotify {
     private static void addTracks(Page p, Web.Reply r) {
         p.loading = false;
         if (!r.ok()) {
-            p.error = r.status() == 403 ? "Spotify doesn't let this app see that list" : r.error();
+            p.error = r.status() == 403 && !r.body().contains("registered") ? "Spotify only shows songs of your own playlists here. You can still play it" : why(r);
         } else {
             JsonObject j = r.json();
+            if (j.has("tracks") && j.get("tracks").isJsonObject()) {
+                j = Web.obj(j, "tracks");
+            }
+
             JsonArray list = j.has("tracks") && j.get("tracks").isJsonArray() ? Web.arr(j, "tracks") : Web.arr(j, "items");
             String fallback = p.item.type().equals("album") ? p.item.image() : "";
 
@@ -928,16 +1101,13 @@ public final class Spotify {
     }
 
     public static void addToQueue(String uri, Consumer<String> done) {
-        api("POST", "me/player/queue?uri=" + Web.enc(uri), "", r -> {
+        order("POST", "me/player/queue?uri=" + Web.enc(uri), "", r -> {
             after(r);
-            if (r.status() == 404) {
-                done.accept("Start something on Spotify first");
-            } else if (r.status() == 403) {
-                done.accept("Spotify only lets apps add to the queue with Spotify Premium");
-            } else {
-                done.accept(r.ok() ? null : r.error());
-            }
+            done.accept(r.ok() ? null : why(r));
         });
+    }
+
+    public record Device(String id, String name, String type, boolean active) {
     }
 
     public record Item(String type, String uri, String name, String sub, String image) {

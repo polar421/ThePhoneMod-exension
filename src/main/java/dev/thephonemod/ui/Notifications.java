@@ -25,6 +25,10 @@ public final class Notifications {
         return this.missed;
     }
 
+    public void forget(String key) {
+        this.missed.removeIf(n -> key.equals(n.key));
+    }
+
     void clearMissed() {
         this.missed.clear();
     }
@@ -48,7 +52,6 @@ public final class Notifications {
 
         if (Config.notifications && !Presence.dnd()) {
             if (key != null) {
-                this.queue.removeIf(n -> key.equals(n.key));
             }
 
             if (bdy != null && !Config.filterEntries().isEmpty()) {

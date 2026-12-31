@@ -22,12 +22,9 @@ import net.minecraft.client.KeyMapping.Category;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance.Attenuation;
-import net.minecraft.client.sounds.SoundEventListener;
-import net.minecraft.client.sounds.WeighedSoundEvents;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -111,22 +108,12 @@ public final class Compat {
         return Game.screen();
     }
 
-    public static DynamicTexture newTexture(Supplier<String> lab, NativeImage img, boolean smooth) {
-        return !smooth ? new DynamicTexture(lab, img) : new DynamicTexture(lab, img) {
-            {
-                this.sampler = Gpu.smooth();
-            }
-        };
-    }
-
     public static Object textureId(String pth) {
         return Identifier.fromNamespaceAndPath("thephonemod", pth);
     }
 
     public static Object createTexture(Object id, int w, int h, boolean smooth) {
-        DynamicTexture t = newTexture(() -> "thephonemod " + id, new NativeImage(w, h, false), smooth);
-        Minecraft.getInstance().getTextureManager().register((Identifier)id, t);
-        return t;
+        return Shims.texture((Identifier)id, w, h, smooth);
     }
 
     public static void releaseTexture(Object id) {
@@ -175,15 +162,13 @@ public final class Compat {
     }
 
     public static void uploadTexture(Object tex, int[] abgr, int w, int h) {
-        DynamicTexture t = (DynamicTexture)tex;
-        MemoryUtil.memIntBuffer(t.getPixels().getPointer(), w * h).put(abgr, 0, w * h);
-        t.upload();
+        MemoryUtil.memIntBuffer(Shims.pixels(tex).getPointer(), w * h).put(abgr, 0, w * h);
+        Shims.upload(tex);
     }
 
     public static void uploadTexture(Object tex, ByteBuffer rgba, int w, int h) {
-        DynamicTexture t = (DynamicTexture)tex;
-        MemoryUtil.memCopy(MemoryUtil.memAddress(rgba, 0), t.getPixels().getPointer(), w * h * 4L);
-        t.upload();
+        MemoryUtil.memCopy(MemoryUtil.memAddress(rgba, 0), Shims.pixels(tex).getPointer(), w * h * 4L);
+        Shims.upload(tex);
     }
 
     public static int[] argbPixels(NativeImage img) {
@@ -267,27 +252,24 @@ public final class Compat {
         Minecraft.getInstance()
             .getSoundManager()
             .addListener(
-                new SoundEventListener() {
-                    @Override
-                    public void onPlaySound(SoundInstance s, WeighedSoundEvents w, float range) {
-                        try {
-                            sink.onSound(
-                                s,
-                                s.getIdentifier().toString(),
-                                s.getSource().getName(),
-                                s.getVolume(),
-                                s.getPitch(),
-                                s.getX(),
-                                s.getY(),
-                                s.getZ(),
-                                s.isRelative(),
-                                s.getAttenuation() != Attenuation.NONE,
-                                s.isLooping()
-                            );
-                        } catch (RuntimeException ignored) {
-                        }
+                Shims.heard(s -> {
+                    try {
+                        sink.onSound(
+                            s,
+                            s.getIdentifier().toString(),
+                            s.getSource().getName(),
+                            s.getVolume(),
+                            s.getPitch(),
+                            s.getX(),
+                            s.getY(),
+                            s.getZ(),
+                            s.isRelative(),
+                            s.getAttenuation() != Attenuation.NONE,
+                            s.isLooping()
+                        );
+                    } catch (RuntimeException ignored) {
                     }
-                }
+                })
             );
     }
 

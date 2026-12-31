@@ -1,10 +1,14 @@
 package dev.thephonemod.web;
 
+import com.google.gson.JsonObject;
+import dev.thephonemod.compat.Compat;
 import dev.thephonemod.games.Rewards;
 import dev.thephonemod.media.Images;
+import dev.thephonemod.media.WebCamera;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +21,7 @@ public final class Tab implements WebPage.Host {
 
     public final int id = ++ids;
     public final boolean secret;
+    final boolean discord;
     public volatile String url = "";
     public volatile String title = "";
     public WebPage page;
@@ -64,8 +69,13 @@ public final class Tab implements WebPage.Host {
     private int crashes;
     long touchedAt;
     boolean micAllowed;
+    private boolean cameraAllowed;
     volatile int micState;
     public volatile String[] shared;
+    public volatile String videoTrouble = "";
+    private final Map<String, Popup> popups = new HashMap<>();
+    private Popup link;
+    JsonObject form;
 
     public static final class Shot {
         public final Images.LiveTexture texture = new Images.LiveTexture("thephonemod/safari_shot_" + ++ids, true);
@@ -91,7 +101,8 @@ public final class Tab implements WebPage.Host {
         SIGN_IN,
         DOWNLOAD,
         POPUP,
-        MIC
+        MIC,
+        CAMERA
     }
 
     public static final class Ask {
@@ -119,7 +130,12 @@ public final class Tab implements WebPage.Host {
     }
 
     Tab(boolean secret) {
+        this(secret, false);
+    }
+
+    Tab(boolean secret, boolean discord) {
         this.secret = secret;
+        this.discord = discord;
         this.picture = new Images.LiveTexture("thephonemod/safari_" + this.id, true);
         this.small = new Images.LiveTexture("thephonemod/safari_small_" + this.id, true);
     }
@@ -521,24 +537,31 @@ public final class Tab implements WebPage.Host {
                 }
             }
 
+            if (moved && this.link != null) {
+                this.link.moved(this.url);
+            }
+
             if (moved || named) {
                 Safari.tabsChanged();
             }
 
             if (Address.web(this.url) && !this.visited.equals(this.url)) {
                 this.visited = this.url;
-                Rewards.count("pages");
-                if (!this.secret) {
+                if (!this.discord) {
+                    Rewards.count("pages");
+                }
+
+                if (this.keeps()) {
                     WebStore.visit(this.url, this.title);
                 }
 
                 this.settle();
-            } else if (named && !this.secret) {
+            } else if (named && this.keeps()) {
                 WebStore.titled(this.url, this.title);
             }
 
             if (!p.icon.isEmpty() && p.stage.equals("complete")) {
-                SiteIcons.found(this.url, p.icon, !this.secret);
+                SiteIcons.found(this.url, p.icon, this.keeps());
             }
 
             if (this.returnTo > 0.0 && p.scrollMax >= this.returnTo && !p.stage.equals("loading")) {
@@ -574,26 +597,161 @@ public final class Tab implements WebPage.Host {
             this.full = false;
             this.pick = null;
             this.micAllowed = false;
+            WebCamera.stop(this.page);
+            this.videoTrouble = "";
+            this.popups.values().removeIf(p -> p.tab == null);
+        });
+    }
+
+    boolean linked() {
+        return this.link != null || this.popups.values().stream().anyMatch(p -> p.tab != null);
+    }
+
+    void unlink() {
+        if (this.link != null) {
+            this.link.closed();
+            this.link = null;
+        }
+    }
+
+    JsonObject opened() {
+        if (this.link != null) {
+            return this.link.about();
+        }
+
+        return this.from == null ? null : new JsonObject();
+    }
+
+    @Override
+    public void window(JsonObject o) {
+        game(() -> {
+            String id = o.get("id").getAsString();
+            if (this.link != null && this.link.id.equals(id)) {
+                this.link.heard(this, o);
+                return;
+            }
+
+            Popup p = this.popups.get(id);
+            switch (o.get("k").getAsString()) {
+                case "open" -> {
+                    if (p == null && this.page != null && this.popups.size() < 40) {
+                        p = new Popup(this, this.page, o);
+                        this.popups.put(id, p);
+                        if (o.has("url")) {
+                            this.openWindow(p, o);
+                        }
+                    }
+                }
+                case "go" -> {
+                    if (p != null) {
+                        this.openWindow(p, o);
+                    }
+                }
+                case "message" -> {
+                    if (p != null && p.tab != null && p.tab.page != null && !p.lone) {
+                        p.tab.page.tell(o);
+                    }
+                }
+                case "close" -> {
+                    if (p != null && p.tab != null) {
+                        Safari.close(p.tab);
+                    } else if (id.isEmpty() && this.from != null) {
+                        Safari.close(this);
+                    }
+                }
+                case "focus" -> {
+                    if (p != null) {
+                        Safari.show(p.tab);
+                    }
+                }
+                default -> {
+                }
+            }
+        });
+    }
+
+    void forget(Popup p) {
+        this.popups.remove(p.id);
+    }
+
+    private static boolean opens(String to) {
+        return Address.web(to) || to.startsWith("data:") || to.startsWith("blob:") || to.startsWith("file:");
+    }
+
+    private void openWindow(Popup p, JsonObject o) {
+        String to = o.get("url").getAsString();
+        JsonObject f = o.has("fields") ? o : null;
+        if (!opens(to)) {
+            p.closed();
+            return;
+        }
+
+        if (p.tab != null) {
+            Tab t = p.tab;
+            if (f != null && t.page != null) {
+                t.page.close();
+                t.page = null;
+            }
+
+            t.form = f;
+            t.go(to);
+            Safari.show(t);
+            return;
+        }
+
+        this.askPopup(to, p.asked, () -> {
+            Tab t = Safari.open("", this, this.secret, false);
+            t.link = p;
+            t.form = f;
+            p.tab = t;
+            t.go(to);
+            Safari.show(t);
+        }, p::closed);
+    }
+
+    private void askPopup(String to, boolean asked, Runnable yes, Runnable no) {
+        if (asked || System.currentTimeMillis() - this.touchedAt < 1200L || !Safari.blockPopups()) {
+            yes.run();
+        } else if (this.asks.stream().noneMatch(a -> a.kind == Kind.POPUP)) {
+            this.asks.add(new Ask(Kind.POPUP, "This site is attempting to open a pop-up window", Address.shown(to), null, a -> (a != null ? yes : no).run()));
+        } else {
+            no.run();
+        }
+    }
+
+    @Override
+    public void video(String trouble) {
+        this.videoTrouble = trouble;
+    }
+
+    @Override
+    public void closed() {
+        game(() -> {
+            if (this.page != null) {
+                this.page = null;
+                this.crashed = true;
+                this.dropAsks();
+                if (this.from != null) {
+                    Safari.close(this);
+                }
+            }
         });
     }
 
     @Override
     public void popup(String to, boolean asked) {
         game(() -> {
-            if (!Address.web(to) && !to.startsWith("data:") && !to.startsWith("blob:") && !to.startsWith("file:")) {
-                return;
-            }
-
-            if (asked || System.currentTimeMillis() - this.touchedAt < 1200L || !Safari.blockPopups()) {
-                Safari.open(to, this, this.secret, true);
-            } else if (this.asks.stream().noneMatch(a -> a.kind == Kind.POPUP)) {
-                this.asks.add(
-                    new Ask(Kind.POPUP, "This site is attempting to open a pop-up window", Address.shown(to), null, a -> {
+            if (to.matches("(?i)(mailto|tel|sms):.*")) {
+                if ((asked || System.currentTimeMillis() - this.touchedAt < 1200L) && this.asks.isEmpty()) {
+                    this.asks.add(new Ask(Kind.POPUP, "Open this link outside of Minecraft?", to.replaceFirst("[?].*", ""), null, a -> {
                         if (a != null) {
-                            Safari.open(to, this, this.secret, true);
+                            Compat.openUrl(to);
                         }
-                    })
-                );
+                    }));
+                }
+            } else if (opens(to)) {
+                this.askPopup(to, asked, () -> Safari.open(to, this, this.secret, true), () -> {
+                });
             }
         });
     }
@@ -708,6 +866,40 @@ public final class Tab implements WebPage.Host {
         }
     }
 
+    // 0 off, 1 asking, 2 on, and 4 more for the back camera
+    @Override
+    public void camera(int st) {
+        game(() -> {
+            WebPage p = this.page;
+            if (p == null || !this.discord) {
+                return;
+            }
+
+            boolean back = st > 4;
+            int now = st % 4;
+            if (now == 0) {
+                WebCamera.stop(p);
+            } else if (now == 2) {
+                WebCamera.start(p, back);
+            } else if (this.cameraAllowed) {
+                p.script("window.__plcam&&__plcam.ok()");
+            } else if (this.asks.stream().noneMatch(a -> a.kind == Kind.CAMERA)) {
+                this.asks.add(new Ask(Kind.CAMERA, "“Discord” Would Like to Access the Camera", "The call sees your Minecraft character, never a real camera.", null, a -> {
+                    this.cameraAllowed = a != null;
+                    p.script("window.__plcam&&__plcam." + (a != null ? "ok" : "no") + "()");
+                }));
+            }
+        });
+    }
+
+    boolean calling() {
+        return this.discord && (this.micState == 2 || WebCamera.on());
+    }
+
+    private boolean keeps() {
+        return !this.secret && !this.discord;
+    }
+
     @Override
     public void crashed() {
         game(() -> {
@@ -715,6 +907,7 @@ public final class Tab implements WebPage.Host {
             WebPage p = this.page;
             this.page = null;
             if (p != null) {
+                WebCamera.stop(p);
                 p.close();
             }
 
@@ -726,6 +919,7 @@ public final class Tab implements WebPage.Host {
     void sleep() {
         WebPage p = this.page;
         if (p != null) {
+            WebCamera.stop(p);
             this.snap();
             this.returnTo = p.scrollY;
             this.dropAsks();

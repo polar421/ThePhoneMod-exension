@@ -2,6 +2,7 @@ package dev.thephonemod.net;
 
 import dev.thephonemod.Config;
 import dev.thephonemod.ThePhoneMod;
+import dev.thephonemod.compat.Shims;
 import dev.thephonemod.proto.Proto;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -80,8 +81,8 @@ public final class Presence {
             lastPitch = p.getXRot();
         }
 
-        double mx = mc.mouseHandler.xpos();
-        double my = mc.mouseHandler.ypos();
+        double mx = Shims.mouseX();
+        double my = Shims.mouseY();
         if (mx != lastMouseX || my != lastMouseY) {
             lastMouseX = mx;
             lastMouseY = my;

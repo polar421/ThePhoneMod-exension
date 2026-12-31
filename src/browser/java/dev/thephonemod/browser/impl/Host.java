@@ -397,5 +397,15 @@ public final class Host {
         public void crashed() {
             this.say("crashed");
         }
+
+        @Override
+        public void closed() {
+            this.say("closed");
+        }
+
+        @Override
+        public void news(String name, String what) {
+            Host.this.wire.send("news", this.id, name, what);
+        }
     }
 }

@@ -136,6 +136,15 @@ public final class HandPhone {
         }
     }
 
+    // whether the others should see it in your hand, however you look at it yourself
+    public static boolean inHand() {
+        if (Config.handPhone == Config.HandPhone.OFF || away && holdable()) {
+            return false;
+        }
+
+        return onCall() || Config.handPhone == Config.HandPhone.ALWAYS || out && canHoldOut() && holdable();
+    }
+
     public static boolean onCall() {
         return ThePhoneMod.calls.state() != CallManager.State.NONE;
     }

@@ -42,6 +42,14 @@ public final class Rewards {
         new Goal("siege_win", "Holding the line", "Beat a level of Mob Siege", 40, Cat.GAMES, "", 0),
         new Goal("siege_hard", "Fortress", "Beat a Hard or Expert level of Mob Siege", 150, Cat.GAMES, "", 0),
         new Goal("siege_all", "Siege master", "Beat all six levels of Mob Siege", 300, Cat.GAMES, "", 0),
+        new Goal("pool_win", "Rack 'em up", "Beat a bot in Pool", 40, Cat.GAMES, "", 0),
+        new Goal("pool_hard", "Hustler", "Beat the Hard bot in Pool", 150, Cat.GAMES, "", 0),
+        new Goal("cross_50", "Look both ways", "Get 50 steps far in Jaywalker", 40, Cat.GAMES, "", 0),
+        new Goal("cross_240", "Highway to the Nether", "Walk all the way to the Nether in Jaywalker", 200, Cat.GAMES, "", 0),
+        new Goal("blackjack_21", "Natural", "Get a blackjack", 40, Cat.GAMES, "", 0),
+        new Goal("blackjack_10k", "High roller", "Own 10,000 chips in Blackjack", 150, Cat.GAMES, "", 0),
+        new Goal("poker_win", "Last one standing", "Win a table of Poker", 80, Cat.GAMES, "", 0),
+        new Goal("poker_wins_5", "Poker face", "Win 5 tables of Poker", 200, Cat.GAMES, "", 0),
         new Goal("blogger", "Blogger", "Publish a blog post", 25, Cat.SOCIAL, "", 0),
         new Goal("collector", "Collector", "Own 10 cosmetics", 150, Cat.STYLE, "", 0),
         new Goal("digger_descend", "Going deeper", "Descend in Gem Digger for relics", 50, Cat.GAMES, "", 0),
@@ -354,6 +362,82 @@ public final class Rewards {
 
             if (all) {
                 reach("siege_all");
+            }
+        }
+
+        earn(coins);
+        Config.save();
+        return coins;
+    }
+
+    public static int poolOver(boolean won, int skill) {
+        Config.gamesPlayed++;
+        count("games");
+        reach("first_game");
+        int coins = 3;
+        if (won) {
+            Config.setGameInt("pool.wins", Config.gameInt("pool.wins", 0) + 1);
+            coins = 15 + skill * 15;
+            reach("pool_win");
+            if (skill == 2) {
+                reach("pool_hard");
+            }
+        }
+
+        earn(coins);
+        Config.save();
+        return coins;
+    }
+
+    public static int crossOver(CrossGame g) {
+        Config.gamesPlayed++;
+        count("games");
+        reach("first_game");
+        Config.setGameInt("cross", Math.max(Config.gameInt("cross", 0), g.score()));
+        if (g.score() >= 50) {
+            reach("cross_50");
+        }
+
+        if (g.score() >= 240) {
+            reach("cross_240");
+        }
+
+        int coins = 1 + g.score() / 5 + g.emeralds() * 2;
+        earn(coins);
+        Config.save();
+        return coins;
+    }
+
+    // most is the highest number of chips so far
+    public static int blackjackOver(boolean won, boolean natural, int most) {
+        Config.gamesPlayed++;
+        count("games");
+        reach("first_game");
+        if (natural) {
+            reach("blackjack_21");
+        }
+
+        if (most >= 10000) {
+            reach("blackjack_10k");
+        }
+
+        int coins = natural ? 5 : won ? 2 : 0;
+        earn(coins);
+        Config.save();
+        return coins;
+    }
+
+    public static int pokerOver(int place) {
+        Config.gamesPlayed++;
+        count("games");
+        reach("first_game");
+        int coins = place == 1 ? 60 : place == 2 ? 20 : place == 3 ? 10 : 3;
+        if (place == 1) {
+            int wins = Config.gameInt("poker.wins", 0) + 1;
+            Config.setGameInt("poker.wins", wins);
+            reach("poker_win");
+            if (wins >= 5) {
+                reach("poker_wins_5");
             }
         }
 

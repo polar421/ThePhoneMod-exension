@@ -1,0 +1,33 @@
+package dev.thephonemod.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.vertex.PoseStack;
+import dev.thephonemod.HandPhone;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.texture.UvMapping;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+@Mixin(AvatarRenderer.class)
+abstract class ArmAlphaMixin {
+    @WrapOperation(
+        method = "submitHand",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModelPart(Lnet/minecraft/client/model/geom/ModelPart;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IILnet/minecraft/client/renderer/texture/UvMapping;)V"
+        )
+    )
+    private void thephonemod$armAlpha(
+        SubmitNodeCollector c, ModelPart part, PoseStack pose, RenderType typ, int light, int overlay, UvMapping uv, Operation<Void> orig
+    ) {
+        if (HandPhone.fadeArm()) {
+            c.order(1000).submitModelPart(part, pose, typ, light, overlay, uv, HandPhone.armColor());
+        } else {
+            orig.call(new Object[]{c, part, pose, typ, light, overlay, uv});
+        }
+    }
+}

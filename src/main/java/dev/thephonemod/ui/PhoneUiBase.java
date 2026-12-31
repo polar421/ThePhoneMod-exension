@@ -13,7 +13,6 @@ import dev.thephonemod.games.Bets;
 import dev.thephonemod.media.Avatars;
 import dev.thephonemod.media.Images;
 import dev.thephonemod.media.Photos;
-import dev.thephonemod.media.WebView;
 import dev.thephonemod.net.Admin;
 import dev.thephonemod.net.Blog;
 import dev.thephonemod.net.Share;
@@ -131,9 +130,10 @@ abstract class PhoneUiBase {
     public boolean phoneTurned;
     // these need the tall screen
     private static final Set<App> UPRIGHT = EnumSet.of(
-        App.HOME, App.CAMERA, App.CALL, App.CALC, App.PIXEL, App.PET, App.MINE, App.MINE_EDIT, App.CHANNEL, App.VIDEO, App.VIDEO_SHORTS, App.YT_WATCH, App.YT_SHORTS,
+        App.HOME, App.CAMERA, App.CALL, App.CALC, App.PIXEL, App.PET, App.MINE, App.MINE_EDIT, App.CHANNEL, App.YT_WATCH, App.YT_SHORTS,
         App.MITCH_GO, App.MITCH_WATCH, App.STACKER, App.STACKER_PLAY, App.STACKER_BATTLE, App.SNAKE, App.FLAP, App.RUN, App.SIEGE, App.CHESS_PLAY, App.DIGGER,
-        App.HOP, App.SWEEPER, App.CONNECT4_PLAY, App.SKETCH_PLAY, App.PURRZLE, App.RHYTHM_PLAY, App.CARDS_PLAY, App.CARDS_DECK, App.ALARM_RING, App.WELCOME
+        App.HOP, App.SWEEPER, App.CONNECT4_PLAY, App.SKETCH_PLAY, App.PURRZLE, App.RHYTHM_PLAY, App.CARDS_PLAY, App.CARDS_DECK, App.ALARM_RING, App.WELCOME,
+        App.POOL, App.JAYWALK, App.BLACKJACK, App.POKER
     );
 
     public boolean canTurn() {
@@ -145,7 +145,7 @@ abstract class PhoneUiBase {
     }
 
     public void rotatePhone() {
-        if (this.app == App.VIDEO || this.app == App.MITCH_WATCH || this.app == App.YT_WATCH) {
+        if (this.app == App.MITCH_WATCH || this.app == App.YT_WATCH) {
             this.videoFull = false;
             this.videoSideways = !this.videoSideways;
             return;
@@ -159,12 +159,12 @@ abstract class PhoneUiBase {
 
     public boolean sidewaysVideo() {
         return this.videoSideways
-            && (this.app == App.VIDEO || this.app == App.MITCH_WATCH)
+            && this.app == App.MITCH_WATCH
             && (Compat.phoneOpen() || HandPhone.holdingOut());
     }
 
     public boolean fullScreenVideo() {
-        return this.videoFull && (this.app == App.VIDEO || this.app == App.MITCH_WATCH) && Compat.phoneOpen();
+        return this.videoFull && this.app == App.MITCH_WATCH && Compat.phoneOpen();
     }
 
     void openPopup(String ttl, List<PopItem> itms) {
@@ -194,7 +194,7 @@ abstract class PhoneUiBase {
     public void toast(String s) {
         this.toast = s;
         lastToast = s;
-        this.toastUntil = System.currentTimeMillis() + 2600L;
+        this.toastUntil = System.currentTimeMillis() + (s != null && s.length() > 30 ? 5000L : 2600L);
     }
 
     void onLeave(App from) {
@@ -278,10 +278,6 @@ abstract class PhoneUiBase {
                     this.back.push(this.app);
                 }
 
-                if (this.app == App.VIDEO) {
-                    WebView.stop();
-                }
-
                 if (this.app == App.RINGTONES) {
                     Ringtones.stop();
                 }
@@ -346,10 +342,6 @@ abstract class PhoneUiBase {
             this.focused = null;
             this.scroll = 0;
             this.onLeave(this.app);
-            if (this.app == App.VIDEO) {
-                WebView.stop();
-            }
-
             if (this.app == App.RINGTONES) {
                 Ringtones.stop();
             }
@@ -745,10 +737,23 @@ abstract class PhoneUiBase {
     void drawToast(Gfx g) {
         if (!this.onPhone || Compat.phoneOpen()) {
             if (this.toast != null && System.currentTimeMillis() < this.toastUntil) {
-                int tw = Math.min(this.sw - 12, this.font().width(this.toast) + 12);
                 int ty = this.sy + this.sh - 34;
+                if (this.font().width(this.toast) > this.sw - 24) {
+                    List<String> lines = this.wrapMax(this.toast, (int)((this.sw - 24) / 0.65F), 5);
+                    int th = lines.size() * 7 + 7;
+                    ty -= th - 14;
+                    roundRect(g, this.sx + 6, ty, this.sw - 12, th, 6, -299160781);
+
+                    for (int i = 0; i < lines.size(); i++) {
+                        this.centeredScaled(g, lines.get(i), this.sx + this.sw / 2, ty + 4 + i * 7, 0.65F, -1);
+                    }
+
+                    return;
+                }
+
+                int tw = this.font().width(this.toast) + 12;
                 roundRect(g, this.sx + (this.sw - tw) / 2, ty, tw, 14, 7, -299160781);
-                this.centered(g, this.ellipsize(this.toast, tw - 8), this.sx + this.sw / 2, ty + 3, -1);
+                this.centered(g, this.toast, this.sx + this.sw / 2, ty + 3, -1);
             }
         }
     }
@@ -918,12 +923,6 @@ abstract class PhoneUiBase {
         SIEGE,
         STREAM,
         STREAM_SETUP,
-        VIDEOS,
-        VIDEO,
-        VIDEO_CHANNEL,
-        VIDEO_ACCOUNT,
-        VIDEO_LIBRARY,
-        VIDEO_SHORTS,
         YOUTUBE,
         FACETIME,
         YT_CHANNEL,
@@ -966,6 +965,8 @@ abstract class PhoneUiBase {
         SKETCH_PLAY,
         ADMIN,
         ADMIN_REPORTS,
+        ADMIN_DISCORD,
+        DISCORD,
         PURRZLE,
         RHYTHM,
         RHYTHM_PLAY,
@@ -976,7 +977,11 @@ abstract class PhoneUiBase {
         CARDS_DECK,
         CARDS_FRIENDS,
         PLAYERS,
-        GOALS;
+        GOALS,
+        POOL,
+        JAYWALK,
+        BLACKJACK,
+        POKER;
     }
 
     static final class Field {

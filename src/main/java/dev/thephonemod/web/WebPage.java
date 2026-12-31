@@ -12,18 +12,21 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 public final class WebPage implements Engine.Events {
     private static final double DESKTOP_WIDTH = 1100.0;
+    private static final double DISCORD_WIDTH = 900.0;
     private static final String CHROME = "146";
     private static final String PHONE = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + CHROME + ".0.0.0 Mobile Safari/537.36";
     private static final String COMPUTER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + CHROME + ".0.0.0 Safari/537.36";
     private static final double DRAG = -1000.0 * Math.log(0.998);
-    private static String agent;
-    private static String inPage;
+    private static final Map<String, String> scripts = new ConcurrentHashMap<>();
 
     public interface Host {
         void picture(int[] argb, int width, int hgt);
@@ -50,9 +53,17 @@ public final class WebPage implements Engine.Events {
 
         void mic(int st);
 
+        void camera(int st);
+
         void started(String url);
 
         void crashed();
+
+        void closed();
+
+        void window(JsonObject o);
+
+        void video(String trouble);
     }
 
     public record Pick(float x, float y, float w, float h, int at, boolean main, List<Choice> choices) {
@@ -64,12 +75,27 @@ public final class WebPage implements Engine.Events {
     public record Spot(String key, int count, String url) {
     }
 
+    record Frame(Inner in, String id, String token) {
+    }
+
+    private record Inner(String id, Inner in) {
+    }
+
+    private record Wait(Inner in, Consumer<JsonObject> then) {
+    }
+
+    private final Map<String, Inner> inners = new ConcurrentHashMap<>();
+    private final Map<Integer, Wait> waits = new ConcurrentHashMap<>();
+    private final AtomicInteger asked = new AtomicInteger();
     private final Executor engine;
     private final Host host;
     private final String key = Long.toHexString(new SecureRandom().nextLong() | 1L << 62) + ":";
     private volatile Engine.Tab tab;
     private volatile boolean ready;
     private volatile String waiting;
+    private JsonObject form;
+    private final JsonObject opened;
+    private final boolean camera;
     private boolean desktop;
     private boolean dark;
     private volatile double zoom = 1.0;
@@ -97,14 +123,21 @@ public final class WebPage implements Engine.Events {
     public volatile boolean fingerPushes;
     public volatile boolean fingerMoved;
     public volatile boolean fingerTaken;
+    private volatile boolean fingerFar;
+    private double downX;
+    private double downY;
+    private double draggedX;
+    private double draggedY;
     public volatile long focusChangedAt;
     public volatile int chosenStamp;
 
-    public WebPage(Engine e, Executor engine, Host host, boolean secret, double wide, double high, double sharp, double zoom, boolean desktop, boolean dark) {
+    public WebPage(Engine e, Executor engine, Host host, boolean secret, double wide, double high, double sharp, double zoom, boolean desktop, boolean dark, JsonObject opened, boolean camera) {
+        this.camera = camera;
         this.engine = engine;
         this.host = host;
         this.desktop = desktop;
         this.dark = dark;
+        this.opened = opened;
         this.wide = wide;
         this.high = high;
         this.sharp = sharp;
@@ -146,10 +179,20 @@ public final class WebPage implements Engine.Events {
 
     private synchronized void go() {
         String to = this.waiting;
+        JsonObject f = this.form;
         this.waiting = null;
-        if (to != null) {
+        this.form = null;
+        if (to != null && f != null) {
+            this.script("(o=>{const f=document.createElement('form');f.method='post';f.action=o.url;f.enctype=o.type;for(const [k,v] of o.fields){const i=document.createElement('input');"
+                + "i.type='hidden';i.name=k;i.value=v;f.append(i)}document.documentElement.append(f);HTMLFormElement.prototype.submit.call(f)})(" + ascii(f.toString()) + ")");
+        } else if (to != null) {
             this.run(t -> t.navigate(to, null));
         }
+    }
+
+    void post(String url, JsonObject form) {
+        this.form = form;
+        this.load(url);
     }
 
     public void close() {
@@ -209,7 +252,8 @@ public final class WebPage implements Engine.Events {
     }
 
     private void shape() {
-        this.factor = this.desktop ? Math.min(1.0, this.wide / DESKTOP_WIDTH) * this.zoom : this.zoom;
+        double least = !this.camera ? DESKTOP_WIDTH : this.wide > this.high ? DISCORD_WIDTH : 0.0;
+        this.factor = this.desktop && least > 0.0 ? Math.min(1.0, this.wide / least) * this.zoom : this.zoom;
     }
 
     public void view(double wide, double high, double sharp) {
@@ -258,7 +302,8 @@ public final class WebPage implements Engine.Events {
     public void desktop(boolean on) {
         if (on != this.desktop) {
             this.desktop = on;
-            this.introduce();
+            this.introduce(null);
+            this.inners.values().forEach(this::introduce);
             this.reshape();
         }
     }
@@ -270,7 +315,8 @@ public final class WebPage implements Engine.Events {
     public void dark(boolean on) {
         if (on != this.dark) {
             this.dark = on;
-            this.colours();
+            this.colours(null);
+            this.inners.values().forEach(this::colours);
         }
     }
 
@@ -285,6 +331,149 @@ public final class WebPage implements Engine.Events {
 
             then.accept(o);
         }));
+    }
+
+    private void call(Inner in, String method, JsonObject params, Consumer<JsonObject> then) {
+        if (in == null) {
+            this.call(method, params, then);
+            return;
+        }
+
+        int n = this.asked.incrementAndGet();
+        if (then != null) {
+            this.waits.put(n, new Wait(in, then));
+        }
+
+        JsonObject m = json("id", n, "method", method, "params", params == null ? new JsonObject() : params);
+        this.call(in.in(), "Target.sendMessageToTarget", json("sessionId", in.id(), "message", m.toString()), r -> {
+            if (r == null) {
+                this.answer(n, null);
+            }
+        });
+    }
+
+    private void answer(int n, JsonObject with) {
+        Wait w = this.waits.remove(n);
+        if (w != null) {
+            w.then().accept(with);
+        }
+    }
+
+    @Override
+    public void news(String name, String what) {
+        try {
+            this.news(null, name, JsonParser.parseString(what).getAsJsonObject());
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private void news(Inner in, String name, JsonObject o) {
+        switch (name) {
+            case "Target.attachedToTarget" -> {
+                Inner n = new Inner(o.get("sessionId").getAsString(), in);
+                if (!o.getAsJsonObject("targetInfo").get("type").getAsString().equals("iframe")) {
+                    // workers start paused too
+                    this.call(in, "Target.sendMessageToTarget", json("sessionId", n.id(), "message", "{\"id\":0,\"method\":\"Runtime.runIfWaitingForDebugger\"}"), r -> this.call(in, "Target.detachFromTarget", json("sessionId", n.id()), null));
+                    return;
+                }
+
+                this.inners.put(n.id(), n);
+                this.settle(n);
+                this.call(n, "Runtime.runIfWaitingForDebugger", null, null);
+            }
+            case "Target.detachedFromTarget" -> {
+                Inner n = this.inners.remove(o.get("sessionId").getAsString());
+                this.waits.forEach((k, w) -> {
+                    if (w.in() == n) {
+                        this.answer(k, null);
+                    }
+                });
+            }
+            case "Target.receivedMessageFromTarget" -> {
+                Inner n = this.inners.get(o.get("sessionId").getAsString());
+                JsonObject m = JsonParser.parseString(o.get("message").getAsString()).getAsJsonObject();
+                if (m.has("id")) {
+                    this.answer(m.get("id").getAsInt(), m.has("result") ? m.getAsJsonObject("result") : null);
+                } else if (n != null && m.has("method")) {
+                    this.news(n, m.get("method").getAsString(), m.getAsJsonObject("params"));
+                }
+            }
+            case "Page.windowOpen" -> {
+                if (in != null) {
+                    this.popup(o.get("url").getAsString(), o.get("userGesture").getAsBoolean());
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    private void settle(Inner in) {
+        JsonArray only = new JsonArray();
+        only.add(json("type", "iframe"));
+        only.add(json("type", "worker"));
+        only.add(json("exclude", true));
+        this.call(in, "Page.enable", null, null);
+        this.call(in, "Target.setAutoAttach", json("autoAttach", true, "waitForDebuggerOnStart", true, "flatten", false, "filter", only), null);
+        this.call(in, "Page.addScriptToEvaluateOnNewDocument", json("source", this.agent(in != null), "worldName", "phone", "runImmediately", true), null);
+        this.call(in, "Page.addScriptToEvaluateOnNewDocument", json("source", resource("page.js").replace("%CAMERA%", String.valueOf(this.camera)).replace("%TAB%", this.opened == null ? "null" : ascii(this.opened.toString()))), null);
+        if (this.camera && in == null) {
+            this.call("Page.addScriptToEvaluateOnNewDocument", json("source", resource("discord.js"), "worldName", "phone"), null);
+        }
+
+        this.call(in, "Emulation.setTouchEmulationEnabled", json("enabled", true, "maxTouchPoints", 5), null);
+        this.introduce(in);
+        this.colours(in);
+    }
+
+    private void frames(BiConsumer<Inner, String> each) {
+        List<Inner> all = new ArrayList<>(this.inners.values());
+        all.add(null);
+        for (Inner in : all) {
+            this.call(in, "Page.getFrameTree", null, o -> {
+                if (o != null) {
+                    walk(o.getAsJsonObject("frameTree"), id -> each.accept(in, id));
+                }
+            });
+        }
+    }
+
+    private static void walk(JsonObject tree, Consumer<String> each) {
+        each.accept(tree.getAsJsonObject("frame").get("id").getAsString());
+        if (tree.has("childFrames")) {
+            tree.getAsJsonArray("childFrames").forEach(c -> walk(c.getAsJsonObject(), each));
+        }
+    }
+
+    private void inFrame(Inner in, String id, String js, Consumer<String> then) {
+        this.call(in, "Page.createIsolatedWorld", json("frameId", id, "worldName", "phone"), made -> {
+            if (made != null && made.has("executionContextId")) {
+                this.call(in, "Runtime.evaluate", json("expression", "typeof P==='object'?" + js + ":null", "returnByValue", true, "contextId", made.get("executionContextId")), o -> {
+                    JsonObject r = o == null ? null : o.getAsJsonObject("result");
+                    done(then, r != null && r.has("value") && r.get("value").isJsonPrimitive() ? r.get("value").getAsString() : null);
+                });
+            }
+        });
+    }
+
+    void frame(String token, Consumer<Frame> then) {
+        this.frames((in, id) -> this.inFrame(in, id, "P.f", f -> {
+            if (token.equals(f)) {
+                then.accept(new Frame(in, id, token));
+            }
+        }));
+    }
+
+    void tell(Frame f, JsonObject o) {
+        this.inFrame(f.in(), f.id(), "P.f==='" + f.token() + "'&&P.window(" + ascii(o.toString()) + ")", null);
+    }
+
+    void tell(JsonObject o) {
+        this.ask("P.window(" + ascii(o.toString()) + ")", null);
+    }
+
+    public void everywhere(String js) {
+        this.frames((in, id) -> this.inFrame(in, id, js, null));
     }
 
     static String ascii(String json) {
@@ -376,7 +565,7 @@ public final class WebPage implements Engine.Events {
     private void find(int first, int tried, String js, Consumer<String> then, boolean again) {
         int id = first - tried;
         if (tried > 40 || id < 1) {
-            this.call("Runtime.evaluate", json("expression", this.agent(), "contextId", first), o -> {
+            this.call("Runtime.evaluate", json("expression", this.agent(false), "contextId", first), o -> {
                 this.world = first;
                 this.evaluate(first, js, then, again);
             });
@@ -400,8 +589,8 @@ public final class WebPage implements Engine.Events {
         });
     }
 
-    private String agent() {
-        return resource("agent.js").replace("%KEY%", this.key);
+    private String agent(boolean far) {
+        return resource("agent.js").replace("%KEY%", this.key).replace("%FAR%", String.valueOf(far));
     }
 
     private void evaluate(Integer world, String js, Consumer<String> then, boolean again) {
@@ -556,6 +745,10 @@ public final class WebPage implements Engine.Events {
         this.call("Runtime.evaluate", json("expression", js), null);
     }
 
+    public void film(String jpeg, Runnable then) {
+        this.call("Runtime.evaluate", json("expression", "window.__plcam&&__plcam.push('" + jpeg + "')"), r -> then.run());
+    }
+
     public void jump(int by) {
         this.stopRolling();
         this.script("history.go(" + by + ")");
@@ -610,7 +803,9 @@ public final class WebPage implements Engine.Events {
             this.key("Escape", "Escape", 27, 0, null, null);
         }
 
-        this.fingerPulls = this.fingerPushes = this.fingerMoved = this.fingerTaken = false;
+        this.fingerPulls = this.fingerPushes = this.fingerMoved = this.fingerTaken = this.fingerFar = false;
+        this.downX = this.draggedX = x;
+        this.downY = this.draggedY = y;
         synchronized (this.moving) {
             this.down = true;
             this.moveWaits = false;
@@ -636,6 +831,7 @@ public final class WebPage implements Engine.Events {
         }
 
         this.track(x, y);
+        this.dragFar(x, y);
         synchronized (this.moving) {
             this.nextX = x;
             this.nextY = y;
@@ -646,6 +842,19 @@ public final class WebPage implements Engine.Events {
         }
 
         this.sendMove();
+    }
+
+    private void dragFar(double x, double y) {
+        if (this.fingerFar && !this.fingerTaken && (this.fingerMoved || Math.hypot(x - this.downX, y - this.downY) > 10.0)) {
+            this.fingerMoved = true;
+            this.wheelNow(this.downX, this.downY, this.draggedX - x, this.draggedY - y, null);
+            this.draggedX = x;
+            this.draggedY = y;
+        }
+    }
+
+    private void mouse(String type) {
+        this.call("Input.dispatchMouseEvent", json("type", type, "x", this.downX, "y", this.downY, "button", "left", "clickCount", 1), null);
     }
 
     private void sendMove() {
@@ -999,20 +1208,15 @@ public final class WebPage implements Engine.Events {
 
     @Override
     public void ready() {
-        this.call("Page.enable", null, null);
-        this.call("Page.addScriptToEvaluateOnNewDocument", json("source", this.agent(), "worldName", "phone", "runImmediately", true), null);
-        this.call("Page.addScriptToEvaluateOnNewDocument", json("source", resource("page.js")), null);
-        this.call("Emulation.setTouchEmulationEnabled", json("enabled", true, "maxTouchPoints", 5), null);
-        this.introduce();
-        this.colours();
+        this.settle(null);
         this.call("Runtime.evaluate", json("expression", "1"), r -> {
             this.ready = true;
             this.go();
         });
     }
 
-    private void introduce() {
-        this.call("Emulation.setDeviceMetricsOverride", json("width", 0, "height", 0, "deviceScaleFactor", 0, "mobile", !this.desktop), null);
+    private void introduce(Inner in) {
+        this.call(in, "Emulation.setDeviceMetricsOverride", json("width", 0, "height", 0, "deviceScaleFactor", 0, "mobile", !this.desktop), null);
         JsonArray brands = new JsonArray();
         brands.add(json("brand", "Chromium", "version", CHROME));
         brands.add(json("brand", "Google Chrome", "version", CHROME));
@@ -1021,35 +1225,26 @@ public final class WebPage implements Engine.Events {
             ? json("brands", brands, "platform", "Windows", "platformVersion", "15.0.0", "architecture", "x86", "model", "", "mobile", false)
             : json("brands", brands, "platform", "Android", "platformVersion", "15.0.0", "architecture", "", "model", "Pixel 9", "mobile", true);
         this.call(
-            "Emulation.setUserAgentOverride",
+            in, "Emulation.setUserAgentOverride",
             json("userAgent", this.desktop ? COMPUTER : PHONE, "platform", this.desktop ? "Win32" : "Linux armv81", "userAgentMetadata", about),
             null
         );
     }
 
-    private void colours() {
+    private void colours(Inner in) {
         JsonArray f = new JsonArray();
         f.add(json("name", "prefers-color-scheme", "value", this.dark ? "dark" : "light"));
-        this.call("Emulation.setEmulatedMedia", json("features", f), null);
+        this.call(in, "Emulation.setEmulatedMedia", json("features", f), null);
     }
 
     private static String resource(String name) {
-        String have = name.equals("agent.js") ? agent : inPage;
-        if (have == null) {
-            try (InputStream in = WebPage.class.getResourceAsStream("/assets/thephonemod/web/" + name)) {
-                have = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        return scripts.computeIfAbsent(name, n -> {
+            try (InputStream in = WebPage.class.getResourceAsStream("/assets/thephonemod/web/" + n)) {
+                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
             } catch (IOException | NullPointerException e) {
-                have = "";
+                return "";
             }
-
-            if (name.equals("agent.js")) {
-                agent = have;
-            } else {
-                inPage = have;
-            }
-        }
-
-        return have;
+        });
     }
 
     @Override
@@ -1129,6 +1324,11 @@ public final class WebPage implements Engine.Events {
             case "touch" -> {
                 this.fingerPulls = what.getAsJsonArray().get(0).getAsInt() == 1;
                 this.fingerPushes = what.getAsJsonArray().get(1).getAsInt() == 1;
+                this.fingerFar = what.getAsJsonArray().get(2).getAsInt() == 1;
+            }
+            case "tap" -> {
+                this.mouse("mousePressed");
+                this.mouse("mouseReleased");
             }
             case "chosen" -> this.chosenStamp++;
             case "drag" -> {
@@ -1151,8 +1351,11 @@ public final class WebPage implements Engine.Events {
                     )
                 );
             }
+            case "window" -> this.host.window(what.getAsJsonObject());
+            case "video" -> this.host.video(what.getAsString());
             case "sound" -> this.sound = what.getAsBoolean();
             case "mic" -> this.host.mic(what.getAsInt());
+            case "cam" -> this.host.camera(what.getAsInt());
             case "share" -> {
                 JsonObject o = JsonParser.parseString(what.getAsString()).getAsJsonObject();
                 this.host.share(o.get("url").getAsString(), o.get("text").getAsString(), o.get("title").getAsString());
@@ -1224,5 +1427,10 @@ public final class WebPage implements Engine.Events {
     @Override
     public void crashed() {
         this.host.crashed();
+    }
+
+    @Override
+    public void closed() {
+        this.host.closed();
     }
 }

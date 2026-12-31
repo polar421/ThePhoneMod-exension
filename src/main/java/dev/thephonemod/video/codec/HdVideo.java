@@ -13,12 +13,14 @@ import java.net.URLClassLoader;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
@@ -26,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import net.minecraft.client.Minecraft;
@@ -182,7 +185,7 @@ public final class HdVideo {
 
         try {
             KitClasses c = new KitClasses(jars.toArray(URL[]::new), HdVideo.class.getClassLoader());
-            return (VideoKit)c.loadClass("dev.thephonemod.ffmpeg.FfKit").getConstructor().newInstance();
+            return (VideoKit)c.loadClass("dev.thephonemod.ffmpeg.FfKit").getConstructor(boolean.class).newInstance(careful(dir));
         } finally {
             for (int i = 0; i < names.length; i++) {
                 if (was[i] == null) {
@@ -192,6 +195,47 @@ public final class HdVideo {
                 }
             }
         }
+    }
+
+    // the game ended by itself in the middle of a call: leave the graphics card's encoder alone from now on
+    private static boolean careful(Path dir) throws IOException {
+        Path call = dir.resolve(".in-call");
+        Path avoid = dir.resolve(".no-graphics-card");
+        if (Files.exists(call)) {
+            long began = Files.getLastModifiedTime(call).toMillis();
+            Files.delete(call);
+            try (Stream<Path> all = Files.list(Loader.game())) {
+                for (Path p : all.filter(f -> f.getFileName().toString().startsWith("hs_err_pid")).toList()) {
+                    if (Files.getLastModifiedTime(p).toMillis() > began && !outOfMemory(p)) {
+                        Files.writeString(avoid, p.getFileName().toString());
+                        ThePhoneMod.LOG.info("The Phone Mod: the last video call ended in a crash, using the processor for video now");
+                    }
+                }
+            }
+        }
+
+        return Files.exists(avoid);
+    }
+
+    private static boolean outOfMemory(Path log) throws IOException {
+        try (InputStream in = Files.newInputStream(log)) {
+            return new String(in.readNBytes(4000), StandardCharsets.ISO_8859_1).contains("insufficient memory");
+        }
+    }
+
+    public static void inCall(boolean on) {
+        THREAD.execute(() -> {
+            try {
+                Path call = folder().resolve(".in-call");
+                if (!on) {
+                    Files.deleteIfExists(call);
+                } else if (kit != null && kit.hardware()) {
+                    Files.writeString(call, kit.encoderName());
+                }
+            } catch (IOException e) {
+                ThePhoneMod.LOG.debug("The Phone Mod: couldn't note the video call", e);
+            }
+        });
     }
 
     private static void download(Part p, Path to, long had, long all) throws Exception {
@@ -272,6 +316,12 @@ public final class HdVideo {
         public URL getResource(String name) {
             URL u = name.startsWith("org/bytedeco/") ? this.findResource(name) : null;
             return u != null ? u : super.getResource(name);
+        }
+
+        // Flashback comes with an FFmpeg of its own, theirs must not be mixed with ours
+        @Override
+        public Enumeration<URL> getResources(String name) throws IOException {
+            return name.startsWith("org/bytedeco/") ? this.findResources(name) : super.getResources(name);
         }
     }
 }

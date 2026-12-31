@@ -5,9 +5,7 @@ import dev.thephonemod.ui.Gfx;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AfterExtract;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AfterInit;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents.AfterKeyPress;
@@ -29,7 +27,7 @@ final class Game {
     }
 
     static void addToHud(Identifier id, Consumer<Gfx> draw) {
-        HudElementRegistry.addLast(id, (g, ticks) -> draw.accept(new GfxImpl(g)));
+        Overlay.hud(id, draw);
     }
 
     static void addToMenus(Predicate<Screen> where, String lbl, Runnable open, KeyMapping key, Consumer<Gfx> draw) {
@@ -41,7 +39,7 @@ final class Game {
                         open.run();
                     }
                 });
-                ScreenEvents.afterExtract(screen).register((AfterExtract)(s, g, mx, my, dlt) -> draw.accept(new GfxImpl(g)));
+                Overlay.menu(screen, draw);
             }
         });
     }

@@ -8,6 +8,7 @@ import dev.thephonemod.chat.CustomEmoji;
 import dev.thephonemod.chat.Rich;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.compat.PhoneSounds;
+import dev.thephonemod.compat.Shims;
 import dev.thephonemod.games.Battle;
 import dev.thephonemod.games.CardsOnline;
 import dev.thephonemod.games.ChessOnline;
@@ -21,6 +22,7 @@ import dev.thephonemod.media.Photos;
 import dev.thephonemod.media.WebView;
 import dev.thephonemod.music.Spotify;
 import dev.thephonemod.net.Admin;
+import dev.thephonemod.net.DiscordAccess;
 import dev.thephonemod.net.Blog;
 import dev.thephonemod.net.CosmeticGrants;
 import dev.thephonemod.net.Directory;
@@ -53,7 +55,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -569,6 +570,27 @@ public final class ThePhoneMod {
                     PhoneLooks.onFrame(r);
                     break;
                 }
+                case -87: {
+                    DiscordAccess.onList(r);
+                    break;
+                }
+                case -86: {
+                    if (!relay.modern) {
+                        relay.modern = true;
+                        sendPrivacy();
+                    }
+
+                    DiscordAccess.onState(r);
+                    break;
+                }
+                case -88: {
+                    Mine.hdMaxBytes = r.i();
+                    break;
+                }
+                case -85: {
+                    PhoneLooks.onNear(r);
+                    break;
+                }
                 case -83: {
                     NearbyScreens.onWatchers(r);
                     break;
@@ -1030,7 +1052,7 @@ public final class ThePhoneMod {
             c.status = status;
             data.markDirty();
             if (st != before && !Moving.quiet()) {
-                if (st == 2) {
+                if (st == 2 && !Config.denied.contains(id)) {
                     ui.notifications.post(Notifications.Kind.REQUEST, name + " added you", "Add them back in Contacts", "contact:" + id);
                 } else if (st == 3 && before == 1) {
                     ui.notifications.post(Notifications.Kind.REQUEST, name + " added you back", "You're now contacts", "contact:" + id);
@@ -1066,9 +1088,16 @@ public final class ThePhoneMod {
         return true;
     }
 
+    public static void discordGiven(long at) {
+        onAnnouncement(at, at, "You've been given the Discord app. It's on your home screen now, and your calls can show your Minecraft camera.", false);
+    }
+
     public static void sendPrivacy() {
         if (relay != null && relay.online()) {
             relay.send((byte)21, Proto.w().i(Config.contactsOnly ? 1 : 0).done());
+            if (relay.modern) {
+                relay.send(Proto.ANYONE_CALLS, Proto.w().z(Config.anyoneCalls).done());
+            }
         }
     }
 
@@ -1076,8 +1105,18 @@ public final class ThePhoneMod {
         if (!relay.online()) {
             ui.toast(noService());
         } else {
+            if (Config.denied.remove(id)) {
+                Config.save();
+            }
+
             relay.send((byte)19, Proto.w().u(id).done());
         }
+    }
+
+    public static void denyContact(UUID id) {
+        Config.denied.add(id);
+        Config.save();
+        ui.notifications.forget("contact:" + id);
     }
 
     public static void block(UUID id) {
@@ -1344,8 +1383,8 @@ public final class ThePhoneMod {
 
     public static void playRing() {
         Minecraft mc = Minecraft.getInstance();
-        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BELL.value(), 1.2F, 0.8F));
-        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.5F, 0.6F));
+        mc.getSoundManager().play(Shims.ui(SoundEvents.NOTE_BLOCK_BELL.value(), 1.2F, 0.8F));
+        mc.getSoundManager().play(Shims.ui(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.5F, 0.6F));
     }
 
     public static void playInvite() {

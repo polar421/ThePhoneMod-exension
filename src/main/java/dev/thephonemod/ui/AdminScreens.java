@@ -1,6 +1,7 @@
 package dev.thephonemod.ui;
 
 import dev.thephonemod.net.Admin;
+import dev.thephonemod.net.DiscordAccess;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -9,6 +10,7 @@ import java.util.Locale;
 abstract class AdminScreens extends PartyScreens {
     static final int ADMIN_COLOR = 0xFFE8A33D;
     final PhoneUiBase.Field adminField = new PhoneUiBase.Field(300);
+    final PhoneUiBase.Field accessField = new PhoneUiBase.Field(16);
     private String adminPending;
     private long adminPendingAt;
     private int adminSeen;
@@ -66,6 +68,9 @@ abstract class AdminScreens extends PartyScreens {
         if (f == this.adminField) {
             this.runAdmin();
             return true;
+        } else if (f == this.accessField) {
+            this.giveAccess();
+            return true;
         } else {
             return super.submitExtra(f);
         }
@@ -77,7 +82,9 @@ abstract class AdminScreens extends PartyScreens {
             this.centeredScaled(g, "You're not an admin or moderator on this relay", this.sx + this.sw / 2, top + 30, 0.75F, 0xFF9A9AA4);
         } else {
             int y = top + 4;
-            this.smallButton(g, this.sx + 5, y, this.sw - 10, 14, "Reports", 0xFF3A2E1A, 0xFFE8A33D, this::openReports);
+            int half = (this.sw - 13) / 2;
+            this.smallButton(g, this.sx + 5, y, half, 14, "Reports", 0xFF3A2E1A, 0xFFE8A33D, this::openReports);
+            this.smallButton(g, this.sx + 8 + half, y, half, 14, "Discord app", 0xFF23264A, 0xFFAAB2FF, this::openAccess);
             y += 17;
             String[][] quick = new String[][]{
                 {"Online", "list"}, {"Live", "live"}, {"Stats", "stats"}, {"Blog", "blog"}, {"Mine", "mine"}, {"Removed", "blocks"}, {"Help", "help"}
@@ -205,6 +212,80 @@ abstract class AdminScreens extends PartyScreens {
             this.scroll = Math.max(0, Math.min(this.scroll, content - (c - y)));
             this.centeredScaled(g, this.ellipsize("All actions are logged", (int)((this.sw - 12) / 0.55F)), this.sx + this.sw / 2, c + 3, 0.55F, 0xFF5E5E68);
         }
+    }
+
+    void openAccess() {
+        this.go(PhoneUiBase.App.ADMIN_DISCORD);
+        this.scroll = 0;
+        DiscordAccess.note = "";
+        DiscordAccess.ask(0, "");
+    }
+
+    private void giveAccess() {
+        String name = this.accessField.get().strip();
+        if (!name.isEmpty()) {
+            DiscordAccess.ask(1, name);
+            this.accessField.set("");
+            this.focused = null;
+            this.scroll = 0;
+        }
+    }
+
+    void drawAccess(Gfx g) {
+        int top = this.header(g, "Discord app", true);
+        if (!Admin.admin) {
+            int at = top + 30;
+            for (String l : this.wrap("You're not an admin or moderator on this relay", (int)((this.sw - 16) / 0.75F))) {
+                this.centeredScaled(g, l, this.sx + this.sw / 2, at, 0.75F, 0xFF9A9AA4);
+                at += 9;
+            }
+
+            return;
+        }
+
+        int y = top + 4;
+        this.field(g, this.accessField, this.sx + 5, y, this.sw - 41, 14, "Player's name");
+        this.button(g, this.sx + this.sw - 34, y, 29, 14, "Give", 0xFF5865F2, -1, this::giveAccess);
+        y += 18;
+        String text = DiscordAccess.note.isEmpty() ? "Only people on this list see the Discord app. They're told when they get it." : DiscordAccess.note;
+        for (String l : this.wrap(text, (int)((this.sw - 14) / 0.6F))) {
+            g.textScaled(l, this.sx + 7, y, 0.6F, DiscordAccess.note.isEmpty() ? 0xFF9A9AA4 : -1);
+            y += 7;
+        }
+
+        y += 4;
+        int btm = this.sy + this.sh - 6;
+        if (!DiscordAccess.loaded) {
+            this.centeredScaled(g, "Loading...", this.sx + this.sw / 2, y + 16, 0.7F, 0xFF9A9AA4);
+            return;
+        }
+
+        if (DiscordAccess.people.isEmpty()) {
+            this.centeredScaled(g, "Nobody has it yet", this.sx + this.sw / 2, y + 16, 0.75F, 0xFF9A9AA4);
+            return;
+        }
+
+        g.scissor(this.sx + 4, y, this.sx + this.sw - 4, btm);
+        int cy = y - this.scroll;
+        for (DiscordAccess.Person p : DiscordAccess.people) {
+            if (cy + 18 > y && cy < btm) {
+                roundRect(g, this.sx + 5, cy, this.sw - 10, 18, 5, 0xFF1C1C22);
+                g.textScaled(this.ellipsize(p.name(), (int)((this.sw - 56) / 0.7F)), this.sx + 10, cy + 3, 0.7F, -1);
+                String state = p.online() == 1 ? "Online" : p.online() == 2 ? "Needs the new update" : "Away";
+                g.textScaled(state, this.sx + 10, cy + 11, 0.5F, p.online() == 1 ? 0xFF5FBF6A : 0xFF9A9AA4);
+                if (cy >= y - 3) {
+                    this.smallButton(g, this.sx + this.sw - 40, cy + 3, 31, 12, "Take", 0xFF3A2328, 0xFFFF6961, () -> this.openPopup(
+                        "Take Discord away from " + p.name() + "?",
+                        List.of(new PhoneUiBase.PopItem("Take it away", 0xFFFF3B30, () -> DiscordAccess.ask(2, p.name())))
+                    ));
+                }
+            }
+
+            cy += 21;
+        }
+
+        g.endScissor();
+        this.scroll = Math.max(0, Math.min(this.scroll, cy + this.scroll - btm));
     }
 
     void openReports() {

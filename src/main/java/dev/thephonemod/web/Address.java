@@ -92,6 +92,21 @@ public final class Address {
         return h.toLowerCase(Locale.ROOT);
     }
 
+    static boolean discord(String url) {
+        return url.matches("https://(\\w+\\.)?discord\\.com/(app|channels|login|register|verify|reset|invite|oauth2|authorize-ip|handoff).*");
+    }
+
+    static String origin(String url) {
+        try {
+            URI u = URI.create(url);
+            String s = u.getScheme().toLowerCase(Locale.ROOT);
+            int port = u.getPort() == (s.equals("https") ? 443 : 80) ? -1 : u.getPort();
+            return s + "://" + u.getHost().toLowerCase(Locale.ROOT) + (port < 0 ? "" : ":" + port);
+        } catch (RuntimeException e) {
+            return "null";
+        }
+    }
+
     public static String shown(String url) {
         if (url == null || url.isEmpty()) {
             return "";

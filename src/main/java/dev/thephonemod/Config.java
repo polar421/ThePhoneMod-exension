@@ -78,6 +78,7 @@ public final class Config {
     public static boolean notifications = true;
     public static boolean onlineAlerts = true;
     public static boolean contactsOnly = false;
+    public static boolean anyoneCalls = false;
     public static boolean autoUpdate = false;
     public static String streamTwitch = "";
     public static String streamYouTube = "";
@@ -126,6 +127,7 @@ public final class Config {
     public static final Map<UUID, String> nicknames = new ConcurrentHashMap<>();
     public static final Map<String, String> games = new ConcurrentHashMap<>();
     public static final Set<UUID> favorites = ConcurrentHashMap.newKeySet();
+    public static final Set<UUID> denied = ConcurrentHashMap.newKeySet();
     public static final Set<UUID> mutedChats = ConcurrentHashMap.newKeySet();
     public static final int MAX_MUTED = 300;
     public static final int MAX_NICKNAME = 24;
@@ -543,6 +545,7 @@ public final class Config {
         onlineAlerts = Boolean.parseBoolean(p.getProperty("onlineAlerts", String.valueOf(onlineAlerts)));
         nearbyVoices = Boolean.parseBoolean(p.getProperty("nearbyVoices", String.valueOf(nearbyVoices)));
         contactsOnly = Boolean.parseBoolean(p.getProperty("contactsOnly", String.valueOf(contactsOnly)));
+        anyoneCalls = Boolean.parseBoolean(p.getProperty("anyoneCalls", "false"));
         autoUpdate = Boolean.parseBoolean(p.getProperty("autoUpdate", String.valueOf(autoUpdate)));
         streamTwitch = p.getProperty("streamTwitch", streamTwitch);
         streamYouTube = p.getProperty("streamYouTube", streamYouTube);
@@ -747,11 +750,17 @@ public final class Config {
 
         nicknames.clear();
         favorites.clear();
+        denied.clear();
 
         for (String k : p.stringPropertyNames()) {
             if (k.startsWith("fav.")) {
                 try {
                     favorites.add(UUID.fromString(k.substring(4)));
+                } catch (IllegalArgumentException ignored) {
+                }
+            } else if (k.startsWith("denied.")) {
+                try {
+                    denied.add(UUID.fromString(k.substring(7)));
                 } catch (IllegalArgumentException ignored) {
                 }
             }
@@ -853,6 +862,7 @@ public final class Config {
         p.setProperty("notifications", String.valueOf(notifications));
         p.setProperty("onlineAlerts", String.valueOf(onlineAlerts));
         p.setProperty("contactsOnly", String.valueOf(contactsOnly));
+        p.setProperty("anyoneCalls", String.valueOf(anyoneCalls));
         p.setProperty("autoUpdate", String.valueOf(autoUpdate));
         p.setProperty("streamTwitch", streamTwitch);
         p.setProperty("streamYouTube", streamYouTube);
@@ -956,6 +966,7 @@ public final class Config {
         nicknames.forEach((idx, n) -> p.setProperty("nick." + idx, n));
         games.forEach((k, v) -> p.setProperty("game." + k, v));
         favorites.forEach(idx -> p.setProperty("fav." + idx, "true"));
+        denied.forEach(idx -> p.setProperty("denied." + idx, "true"));
         p.setProperty("ringtoneSound", ringtoneSound);
         p.setProperty("steadyPhone", String.valueOf(steadyPhone));
         p.setProperty("handArm", String.valueOf(handArm));

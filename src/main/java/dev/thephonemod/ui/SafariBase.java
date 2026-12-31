@@ -51,6 +51,14 @@ abstract class SafariBase extends VideoScreens {
         return this.dark() ? 0x33FFFFFF : 0x26000000;
     }
 
+    static float clamp(float v, float lo, float hi) {
+        return v < lo ? lo : Math.min(v, hi);
+    }
+
+    static int clamp(int v, int lo, int hi) {
+        return v < lo ? lo : Math.min(v, hi);
+    }
+
     static int mix(int a, int b, float t) {
         int al = Math.round(Mth.lerp(t, a >>> 24, b >>> 24));
         return al << 24 | lerpColor(a, b, t) & 0xFFFFFF;

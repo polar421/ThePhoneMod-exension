@@ -7,6 +7,7 @@ plugins {
 }
 
 def versions = [
+    '26.4'   : [api: '0.170.1+26.4.1', mc: '26.4.1', java: 25, remap: false, src: ['main', 'mc26', 'mc26.3', 'mc26.4'], over: true],
     '26.3'   : [api: '0.169.0+26.3', java: 25, remap: false, src: ['main', 'mc26', 'mc26.3']],
     '26.2'   : [api: '0.161.2+26.2', java: 25, remap: false, src: ['main', 'mc26', 'glfw', 'mc26.2']],
     '1.21.11': [api: '0.141.7+1.21.11', java: 21, remap: true, src: ['main', 'glfw', 'mc1.21.11']],
@@ -45,7 +46,7 @@ allprojects {
 
 subprojects {
     def v = versions[project.name]
-    def mc = project.name.replace('-neoforge', '')
+    def mc = v.mc ?: project.name.replace('-neoforge', '')
     def home = rootProject.projectDir
     apply plugin: v.neoforge ? 'net.neoforged.moddev' : v.remap ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
     version = "${rootProject.mod_version}+${project.name}"
@@ -57,21 +58,22 @@ subprojects {
     }
 
     def javaDirs = v.src.collect { new File(home, "src/${it}/java") }
-    if (v.old) {
+    if (v.old || v.over) {
+        def names = v.old ? renames : [:]
         def dirs = javaDirs
         def own = dirs.last()
         def shared = dirs.init()
         def adapt = tasks.register('adaptSources', Sync) {
             inputs.dir own
-            inputs.property 'renames', renames
+            inputs.property 'renames', names
             shared.eachWithIndex { dir, i ->
                 from(dir) {
-                    exclude { !it.directory && (skip.contains(it.path) || dirs.drop(i + 1).any { d -> new File(d, it.path).exists() }) }
+                    exclude { !it.directory && (v.old && skip.contains(it.path) || dirs.drop(i + 1).any { d -> new File(d, it.path).exists() }) }
                 }
             }
             into layout.buildDirectory.dir('adapted')
             filter { line ->
-                renames.each { now, then ->
+                names.each { now, then ->
                     line = line.replace(now, then).replaceAll("\\b${now.tokenize('.').last()}\\b", then.tokenize('.').last())
                 }
                 line
@@ -87,7 +89,7 @@ subprojects {
             resources.srcDirs = v.src.collect { new File(home, "src/${it}/resources") }
         }
         mcef {
-            java.srcDirs = v.old ? [] : [new File(home, 'src/mcef/java'), new File(home, "src/mcef/${mc == '26.3' ? 'renderpearl' : 'blaze3d'}")]
+            java.srcDirs = v.old ? [] : [new File(home, 'src/mcef/java'), new File(home, "src/mcef/${v.src.contains('mc26.3') ? 'renderpearl' : 'blaze3d'}")]
             compileClasspath += sourceSets.main.compileClasspath
         }
         main { compileClasspath += sourceSets.mcef.output }
@@ -134,7 +136,7 @@ subprojects {
         if (v.neoforge) {
             exclude { it.path == 'fabric.mod.json' && !it.file.path.contains('neoforge') }
         }
-        def values = [version: project.version.toString(), minecraft: "~${mc}".toString(), java: v.java.toString()]
+        def values = [version: project.version.toString(), minecraft: "~${project.name.replace('-neoforge', '')}".toString(), java: v.java.toString()]
         inputs.properties values
         filesMatching(['fabric.mod.json', 'thephonemod.mixins.json', 'META-INF/neoforge.mods.toml']) { expand values }
     }
@@ -218,7 +220,7 @@ tasks.register('relayJar', Jar) {
     from sourceSets.relay.output
     from(zipTree('libs/relay/relay-base.jar')) {
         exclude 'dev/thephonemod/relay/RelayActivities*.class', 'dev/thephonemod/relay/RelayCore*.class', 'dev/thephonemod/relay/RelaySocial*.class',
-            'dev/thephonemod/relay/RelayExtras*.class', 'META-INF/MANIFEST.MF'
+            'dev/thephonemod/relay/RelayExtras*.class', 'dev/thephonemod/relay/RelayMine*.class', 'META-INF/MANIFEST.MF'
     }
     manifest { attributes 'Main-Class': 'dev.thephonemod.relay.Start' }
 }

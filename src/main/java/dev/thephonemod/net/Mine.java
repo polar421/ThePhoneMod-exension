@@ -12,8 +12,13 @@ import dev.thephonemod.video.Mp4;
 import dev.thephonemod.video.Sound;
 import dev.thephonemod.video.SoundPlayer;
 import dev.thephonemod.video.VideoStream;
+import dev.thephonemod.video.codec.HdVideo;
+import dev.thephonemod.video.codec.VideoKit;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -31,6 +36,8 @@ import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
 
 public final class Mine {
+    public static final int HD_W = 1080;
+    public static final int HD_H = 1920;
     public static final List<Post> feed = new ArrayList<>();
     public static boolean loading;
     public static boolean more;
@@ -42,6 +49,7 @@ public final class Mine {
     private static volatile boolean bigOffered;
     public static volatile int bigMaxBytes;
     public static volatile int bigMaxSeconds;
+    public static volatile int hdMaxBytes;
     public static volatile long lastEncodeMs;
     public static volatile long lastEncodeBytes;
     public static volatile long lastUploadMs;
@@ -80,6 +88,12 @@ public final class Mine {
     private static volatile Upload upload;
     private static volatile boolean encoding;
     private static volatile boolean cancelEncode;
+    private static boolean swept;
+    private static final ExecutorService films = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "The Phone Mod Mine player");
+        t.setDaemon(true);
+        return t;
+    });
 
     private Mine() {
     }
@@ -93,12 +107,13 @@ public final class Mine {
         bigMaxSeconds = maxSeconds;
         bigOffered = maxBytes >= 1000000 && maxSeconds > 20;
         if (bigOffered) {
-            ThePhoneMod.relay.send((byte)-20, new byte[0]);
+            ThePhoneMod.relay.send((byte)-20, new byte[]{1});
         }
     }
 
     public static void onRelayLost() {
         bigOffered = false;
+        hdMaxBytes = 0;
         Upload u = upload;
         if (u != null) {
             u.fail("Lost the connection to the relay while uploading. Try posting again.");
@@ -223,7 +238,7 @@ public final class Mine {
                 }
 
                 ask = true;
-            } else if (!p.ready() && !p.failed && ThePhoneMod.relay.online() && now - Math.max(p.lastPart, p.askedAt) > (p.parts ? 4000 : 10000)) {
+            } else if (!p.ready() && p.file == null && !p.failed && ThePhoneMod.relay.online() && now - Math.max(p.lastPart, p.askedAt) > (p.parts ? 4000 : 10000)) {
                 ask = true;
                 from = p.received;
             }
@@ -271,8 +286,8 @@ public final class Mine {
         int off = r.i();
         byte[] b = r.b();
         Playing p = playing(id);
-        if (p != null && !p.ready()) {
-            if (total > 0 && total <= 6500000 && snd >= 0 && snd < total && off >= 0 && b.length <= total - off) {
+        if (p != null && !p.ready() && p.file == null) {
+            if (total > 0 && total <= Math.max(6500000, hdMaxBytes) && snd >= 0 && snd < total && off >= 0 && b.length <= total - off) {
                 byte[] whole;
                 synchronized (p) {
                     if (p.buf == null || p.buf.length != total) {
@@ -298,7 +313,8 @@ public final class Mine {
                     p.buf = null;
                 }
 
-                start(p, Arrays.copyOfRange(whole, 0, total - snd), Arrays.copyOfRange(whole, total - snd, total));
+                byte[] sound = Arrays.copyOfRange(whole, total - snd, total);
+                start(p, snd == 0 ? whole : Arrays.copyOf(whole, total - snd), sound);
             } else {
                 p.failed = true;
             }
@@ -316,11 +332,45 @@ public final class Mine {
                     }
                 }
 
-                target.stream = VideoStream.open(mp4);
+                String bad = Mp4Check.problem(mp4, HD_W, HD_H);
+                if (bad != null) {
+                    throw new IOException(bad);
+                }
+
+                boolean hd = mp4.length > 6500000 || Mp4Check.problem(mp4, 720, 1280) != null;
+                if (hd) {
+                    HdVideo.prepare();
+                }
+
+                if (HdVideo.kit() == null && !(hd && HdVideo.status() != null)) {
+                    target.stream = VideoStream.open(mp4);
+                } else {
+                    Path f = Files.createTempFile(folder(), "mine", ".mp4");
+                    Files.write(f, mp4);
+                    target.arrived(f);
+                }
             } catch (Exception e) {
+                ThePhoneMod.LOG.info("The Phone Mod: couldn't play a Mine video: {}", e.toString());
                 target.failed = true;
             }
         });
+    }
+
+    private static Path folder() throws IOException {
+        Path dir = HdVideo.folder().resolve("mine");
+        Files.createDirectories(dir);
+        if (!swept) {
+            swept = true;
+            try (DirectoryStream<Path> old = Files.newDirectoryStream(dir, "mine*.mp4")) {
+                for (Path p : old) {
+                    if (System.currentTimeMillis() - Files.getLastModifiedTime(p).toMillis() > 86_400_000L) {
+                        Files.deleteIfExists(p);
+                    }
+                }
+            }
+        }
+
+        return dir;
     }
 
     public static void clipOf(Playing pl, Consumer<Clip> done, Consumer<String> failed) {
@@ -330,7 +380,9 @@ public final class Mine {
     public static void saveOf(Playing pl, Consumer<Path> done, Consumer<String> failed) {
         byte[] mp4 = pl.mp4();
         Sound snd = pl.sound;
-        if (mp4 == null) {
+        if (pl.film != null) {
+            ChatVideos.saveFilm(pl.file, snd == null ? null : snd.pcm, done, failed);
+        } else if (mp4 == null) {
             clipOf(pl, false, c -> ChatVideos.saveMp4(c, c.sound == null ? null : c.sound.pcm, null, done, failed), failed);
         } else {
             ChatVideos.saveRemux(mp4, snd == null ? null : snd.pcm, done, failed);
@@ -344,6 +396,18 @@ public final class Mine {
             Clip c = new Clip(f, pl.listW, pl.listH, pl.listFps);
             c.sound = snd;
             done.accept(c);
+        } else if (pl.film != null) {
+            exports.execute(() -> {
+                try {
+                    Clip c = Clip.fromFilm(pl.file, small ? Clip.SMALL : Clip.BIG, pc -> {
+                    });
+                    c.sound = snd;
+                    c.hd = null;
+                    Minecraft.getInstance().execute(() -> done.accept(c));
+                } catch (Exception e) {
+                    Minecraft.getInstance().execute(() -> failed.accept("Couldn't read that video"));
+                }
+            });
         } else {
             byte[] mp4 = pl.mp4();
             if (mp4 == null) {
@@ -355,7 +419,7 @@ public final class Mine {
                 exports.execute(
                     () -> {
                         try {
-                            String bad = Mp4Check.problem(mp4, 720, 1280);
+                            String bad = Mp4Check.problem(mp4, HD_W, HD_H);
                             if (bad != null) {
                                 throw new IOException(bad);
                             }
@@ -422,6 +486,11 @@ public final class Mine {
             posts.execute(() -> {
                 try {
                     Clip.Edit part = clip.shortened(edit);
+                    if (hdMaxBytes > 0 && clip.hd != null && Files.exists(clip.hd) && HdVideo.kit() != null) {
+                        postHd(clip, part, soundOk ? clip.soundFor(part) : null, cap);
+                        return;
+                    }
+
                     Clip rendered = clip.rendered(part);
                     Sound edited = soundOk ? clip.soundFor(part) : null;
                     if (edited != null && edited.events.size() > 3000) {
@@ -475,17 +544,68 @@ public final class Mine {
         }
     }
 
-    private static void postBig(Clip rendered, Sound edited, String cap) throws Exception {
-        byte[] sound = new byte[0];
-        if (edited != null && !edited.empty()) {
-            sound = edited.encodeFitting(600000);
-        }
-
+    private static byte[] soundBytes(Sound edited) throws Exception {
+        byte[] sound = edited == null || edited.empty() ? new byte[0] : edited.encodeFitting(600000);
         if (sound.length > 600000) {
             sound = new byte[0];
         }
 
         lastSoundBytes = sound.length;
+        return sound;
+    }
+
+    private static boolean preparing(int percent) {
+        encodePercent = percent;
+        if (!cancelEncode) {
+            posting = "Preparing " + percent + "%";
+        }
+
+        return !cancelEncode;
+    }
+
+    private static void postHd(Clip clip, Clip.Edit part, Sound edited, String cap) throws Exception {
+        if (edited != null && edited.events.size() > 3000) {
+            edited.events.subList(3000, edited.events.size()).clear();
+        }
+
+        byte[] sound = soundBytes(edited);
+        int most = hdMaxBytes - sound.length;
+        long t0 = System.currentTimeMillis();
+        Path f = Files.createTempFile(folder(), "mine", ".mp4");
+        try {
+            preparing(0);
+            ChatVideos.Redrawn made = null;
+            long bits = (long)(most * 8L * 0.93 / Math.max(1.0F, part.seconds(clip.fps)));
+            for (int i = 0; i < 3; i++) {
+                made = ChatVideos.forMine(clip, part, f, bits, Mine::preparing);
+                long size = Files.size(f);
+                if (size <= most) {
+                    break;
+                }
+
+                bits = (long)(Math.min(bits, made.bits()) * 0.9 * most / size);
+            }
+
+            if (Files.size(f) > most) {
+                throw new IOException("still too big");
+            }
+
+            byte[] mp4 = Files.readAllBytes(f);
+            lastEncodeMs = System.currentTimeMillis() - t0;
+            lastEncodeBytes = mp4.length;
+            lastPostKind = "hd " + made.w() + "x" + made.h() + "@" + made.fps() + " " + made.frames() + " frames";
+            encodePercent = -1;
+            encoding = false;
+            if (!cancelEncode) {
+                upload(mp4, sound, cap, (int)Math.ceil((double)made.frames() / made.fps()), made.w(), made.h());
+            }
+        } finally {
+            Files.deleteIfExists(f);
+        }
+    }
+
+    private static void postBig(Clip rendered, Sound edited, String cap) throws Exception {
+        byte[] sound = soundBytes(edited);
         Clip c = rendered.toSpec(
             Clip.BIG.w() >= rendered.w
                 ? new Clip.Spec(rendered.w, rendered.h, Math.min(rendered.fps, Clip.BIG.fps()), Clip.BIG.maxSeconds(), Clip.BIG.maxBytes())
@@ -495,81 +615,77 @@ public final class Mine {
         lastPostKind = "big " + c.w + "x" + c.h + "@" + c.fps + " " + c.frames.size() + " frames";
         long t0 = System.currentTimeMillis();
         posting = "Preparing 0%";
-        byte[] mp4 = Mp4.encodeTarget(c, max, (d, t) -> {
-            int pcx = (int)(d * 100L / Math.max(1, t));
-            encodePercent = pcx;
-            if (!cancelEncode) {
-                posting = "Preparing " + pcx + "%";
-            }
-
-            return !cancelEncode;
-        });
+        byte[] mp4 = Mp4.encodeTarget(c, max, (d, t) -> preparing((int)(d * 100L / Math.max(1, t))));
         lastEncodeMs = System.currentTimeMillis() - t0;
         lastEncodeBytes = mp4.length;
         encodePercent = -1;
         encoding = false;
         if (!cancelEncode) {
-            byte[] data = new byte[mp4.length + sound.length];
-            System.arraycopy(mp4, 0, data, 0, mp4.length);
-            System.arraycopy(sound, 0, data, mp4.length, sound.length);
-            Upload u = new Upload(new Random().nextLong() & Long.MAX_VALUE, data);
-            upload = u;
-            u.sending = true;
-            uploadChunks = 0;
-            maxInFlight = 0;
+            upload(mp4, sound, cap, (int)Math.ceil(c.seconds()), c.w, c.h);
+        }
+    }
 
+    private static void upload(byte[] mp4, byte[] sound, String cap, int seconds, int w, int h) {
+        byte[] data = new byte[mp4.length + sound.length];
+        System.arraycopy(mp4, 0, data, 0, mp4.length);
+        System.arraycopy(sound, 0, data, mp4.length, sound.length);
+        Upload u = new Upload(new Random().nextLong() & Long.MAX_VALUE, data);
+        upload = u;
+        u.sending = true;
+        uploadChunks = 0;
+        maxInFlight = 0;
+
+        try {
             try {
-                try {
-                    long u0 = System.currentTimeMillis();
-                    uploadPercent = 0;
-                    posting = "Uploading 0%";
-                    ThePhoneMod.relay
-                        .send((byte)-16, Proto.w().l(u.id).s(cap).i(data.length).i(sound.length).i((int)Math.ceil(c.seconds())).i(c.w).i(c.h).done());
-                    if (!u.await(() -> u.acked >= 0, 20000L)) {
-                        uploadFailed(u, "The relay didn't take the video. Try again.");
-                        return;
-                    }
+                long u0 = System.currentTimeMillis();
+                uploadPercent = 0;
+                posting = "Uploading 0%";
+                ThePhoneMod.relay
+                    .send((byte)-16, Proto.w().l(u.id).s(cap).i(data.length).i(sound.length).i(seconds).i(w).i(h).done());
+                if (!u.await(() -> u.acked >= 0, 20000L)) {
+                    uploadFailed(u, "The relay didn't take the video. Try again.");
+                    return;
+                }
 
-                    int sent = 0;
+                int sent = 0;
 
-                    while (sent < data.length) {
-                        int window = (ThePhoneMod.calls.state() != CallManager.State.NONE ? 1 : 4) * 65536;
-                        int at = sent;
-                        if (!u.await(() -> at - u.acked < window, 30000L)) {
-                            uploadFailed(u, "The upload stalled. Try posting again.");
-                            return;
-                        }
-
-                        int len = Math.min(65536, data.length - sent);
-                        ThePhoneMod.relay.send((byte)-17, Proto.w().l(u.id).i(sent).b(Arrays.copyOfRange(data, sent, sent + len)).done());
-                        sent += len;
-                        uploadChunks++;
-                        maxInFlight = Math.max(maxInFlight, sent - Math.max(0, u.acked));
-                        int pc = (int)(Math.max(0, u.acked) * 100L / data.length);
-                        uploadPercent = pc;
-                        if (!u.cancelled) {
-                            posting = "Uploading " + pc + "%";
-                        }
-                    }
-
-                    if (!u.await(() -> u.acked >= data.length, 60000L)) {
+                while (sent < data.length) {
+                    int window = (ThePhoneMod.calls.state() != CallManager.State.NONE ? 1 : 4) * 65536;
+                    int at = sent;
+                    if (!u.await(() -> at - u.acked < window, 30000L)) {
                         uploadFailed(u, "The upload stalled. Try posting again.");
                         return;
                     }
 
-                    uploadPercent = 100;
-                    lastUploadMs = System.currentTimeMillis() - u0;
-                    u.sending = false;
-                    ThePhoneMod.relay.send((byte)-18, Proto.w().l(u.id).done());
-                    posting = "Checking and posting...";
-                } catch (InterruptedException e) {
-                    uploadFailed(u, "The upload stopped.");
+                    int len = Math.min(65536, data.length - sent);
+                    ThePhoneMod.relay.send((byte)-17, Proto.w().l(u.id).i(sent).b(Arrays.copyOfRange(data, sent, sent + len)).done());
+                    sent += len;
+                    uploadChunks++;
+                    maxInFlight = Math.max(maxInFlight, sent - Math.max(0, u.acked));
+                    int pc = (int)(Math.max(0, u.acked) * 100L / data.length);
+                    uploadPercent = pc;
+                    if (!u.cancelled) {
+                        posting = "Uploading " + pc + "%";
+                    }
                 }
-            } finally {
+
+                if (!u.await(() -> u.acked >= data.length, 60000L)) {
+                    uploadFailed(u, "The upload stalled. Try posting again.");
+                    return;
+                }
+
+                uploadPercent = 100;
+                lastUploadMs = System.currentTimeMillis() - u0;
                 u.sending = false;
-                if (upload == u) {
-                    upload = null;
-                }
+                ThePhoneMod.relay.send((byte)-18, Proto.w().l(u.id).done());
+                posting = "Checking and posting...";
+            } catch (InterruptedException e) {
+                uploadFailed(u, "The upload stopped.");
+            }
+        } finally {
+            u.sending = false;
+            if (upload == u) {
+                upload = null;
             }
         }
     }
@@ -640,8 +756,13 @@ public final class Mine {
         volatile long lastPart;
         volatile long askedAt;
         volatile boolean parts;
-        private long shown = -1L;
+        private volatile long shown = -1L;
         private long startedAt;
+        volatile Path file;
+        volatile VideoKit.Film film;
+        private volatile boolean opening;
+        private volatile boolean reading;
+        private boolean closed;
 
         Playing(long id) {
             this.id = id;
@@ -655,15 +776,95 @@ public final class Mine {
             }
 
             this.texture.clear();
+            this.closed = true;
+            films.execute(() -> {
+                try {
+                    if (this.film != null) {
+                        this.film.close();
+                    }
+
+                    if (this.file != null) {
+                        Files.deleteIfExists(this.file);
+                    }
+                } catch (IOException ignored) {
+                }
+            });
+        }
+
+        void arrived(Path f) {
+            this.file = f;
+            films.execute(() -> {
+                if (this.closed) {
+                    try {
+                        Files.deleteIfExists(f);
+                    } catch (IOException ignored) {
+                    }
+                }
+            });
+        }
+
+        private void open() {
+            if (this.opening || HdVideo.kit() == null && HdVideo.status() != null) {
+                return;
+            }
+
+            this.opening = true;
+            films.execute(() -> {
+                try {
+                    if (this.closed) {
+                        return;
+                    }
+
+                    VideoKit kit = HdVideo.kit();
+                    if (kit != null) {
+                        this.film = kit.open(this.file);
+                    } else {
+                        this.stream = VideoStream.open(Files.readAllBytes(this.file));
+                    }
+                } catch (Exception e) {
+                    ThePhoneMod.LOG.info("The Phone Mod: couldn't play a Mine video: {}", e.toString());
+                    this.failed = true;
+                }
+            });
+        }
+
+        private void read(VideoKit.Film f, long at) {
+            this.reading = true;
+            films.execute(() -> {
+                try {
+                    if (!this.closed) {
+                        int h = Math.min(f.height(), Math.max(480, Minecraft.getInstance().getWindow().getHeight())) & ~1;
+                        int w = Math.max(16, f.width() * h / f.height()) & ~1;
+                        ByteBuffer px = this.texture.room(w, h);
+                        f.read((int)(at % f.frames()), px, w, h);
+                        this.texture.showRaw(px, w, h);
+                        this.shown = at;
+                    }
+                } catch (IOException | RuntimeException e) {
+                    this.failed = true;
+                } finally {
+                    this.reading = false;
+                }
+            });
+        }
+
+        public String waiting() {
+            return this.file != null && this.film == null && this.stream == null ? HdVideo.status() : null;
         }
 
         public int fps() {
             VideoStream st = this.stream;
-            return st != null ? st.fps : this.listFps;
+            VideoKit.Film m = this.film;
+            return m != null ? m.fps() : st != null ? st.fps : this.listFps;
         }
 
         public int count() {
             VideoStream st = this.stream;
+            VideoKit.Film m = this.film;
+            if (m != null) {
+                return m.frames();
+            }
+
             if (st != null) {
                 return st.count;
             }
@@ -674,18 +875,25 @@ public final class Mine {
 
         public int videoWidth() {
             VideoStream st = this.stream;
-            return st != null ? st.w : this.listW;
+            VideoKit.Film m = this.film;
+            return m != null ? m.width() : st != null ? st.w : this.listW;
         }
 
         public int videoHeight() {
             VideoStream st = this.stream;
-            return st != null ? st.h : this.listH;
+            VideoKit.Film m = this.film;
+            return m != null ? m.height() : st != null ? st.h : this.listH;
         }
 
         public boolean prepare(boolean paused) {
             VideoStream st = this.stream;
             List<int[]> f = this.frames;
-            if (st != null || f != null && !f.isEmpty()) {
+            VideoKit.Film m = this.film;
+            if (this.file != null && m == null && st == null && !this.failed) {
+                this.open();
+            }
+
+            if (m != null || st != null || f != null && !f.isEmpty()) {
                 if (st != null && st.failed && this.shown < 0L) {
                     this.failed = true;
                     return false;
@@ -702,7 +910,16 @@ public final class Mine {
                 }
 
                 long want = (now - this.startedAt) * fps / 1000L;
-                if (st != null) {
+                if (m != null) {
+                    if (this.shown < 0L) {
+                        this.startedAt = now;
+                        want = 0L;
+                    }
+
+                    if (want != this.shown && !this.reading) {
+                        this.read(m, want);
+                    }
+                } else if (st != null) {
                     VideoStream.Frame fr = st.take(want);
                     if (fr != null) {
                         this.shown = fr.seq();
@@ -739,7 +956,7 @@ public final class Mine {
         }
 
         public boolean ready() {
-            return this.frames != null || this.stream != null;
+            return this.frames != null || this.stream != null || this.film != null;
         }
 
         public List<int[]> frames() {

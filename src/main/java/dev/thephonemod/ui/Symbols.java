@@ -477,6 +477,18 @@ final class Symbols {
                 g.draw(new Arc2D.Double(5.4, 3.2, 13.2, 12.4, 30, 112, Arc2D.OPEN));
                 line(g, 19.6, 2.2, 18.2, 6.6, 13.8, 5.6);
             }
+            case "expand" -> {
+                line(g, 13.6, 10.4, 20.4, 3.6);
+                line(g, 14.4, 3.4, 20.6, 3.4, 20.6, 9.6);
+                line(g, 10.4, 13.6, 3.6, 20.4);
+                line(g, 3.4, 14.4, 3.4, 20.6, 9.6, 20.6);
+            }
+            case "shrink" -> {
+                line(g, 14, 10, 20.6, 3.4);
+                line(g, 13.8, 4, 13.8, 10.2, 20, 10.2);
+                line(g, 10, 14, 3.4, 20.6);
+                line(g, 4, 13.8, 10.2, 13.8, 10.2, 20);
+            }
             case "gear" -> {
                 Area a = new Area(new Ellipse2D.Double(4.6, 4.6, 14.8, 14.8));
 

@@ -51,7 +51,7 @@ public final class Tube {
     }
 
     public static final class Feed {
-        public volatile List<BlockCast.Video> videos = List.of();
+        public volatile List<Videos.Video> videos = List.of();
         public volatile List<Channel> channels = List.of();
         public volatile boolean loading = true;
         public volatile boolean failed;
@@ -75,7 +75,7 @@ public final class Tube {
         Feed f = new Feed();
         feeds.put(key, f);
         THREADS.execute(() -> {
-            List<BlockCast.Video> videos = new ArrayList<>();
+            List<Videos.Video> videos = new ArrayList<>();
             List<Channel> channels = new ArrayList<>();
             boolean ok;
             try {
@@ -97,7 +97,7 @@ public final class Tube {
         return f;
     }
 
-    private static boolean fetch(String key, List<BlockCast.Video> videos, List<Channel> channels) throws Exception {
+    private static boolean fetch(String key, List<Videos.Video> videos, List<Channel> channels) throws Exception {
         if (key.startsWith("ch:")) {
             String[] p = key.split(":", 3);
             return p.length == 3 && channelTab(p[1], p[2], videos);
@@ -115,9 +115,9 @@ public final class Tube {
             return true;
         }
 
-        List<BlockCast.Video> plain = new ArrayList<>();
+        List<Videos.Video> plain = new ArrayList<>();
         collect(root, plain, new ArrayList<>(), "", "", videos);
-        for (BlockCast.Video v : plain) {
+        for (Videos.Video v : plain) {
             if (videos.size() < MAX_VIDEOS && v.duration().matches("0:[0-5]\\d|1:00") && videos.stream().noneMatch(s -> s.id().equals(v.id()))) {
                 videos.add(v);
             }
@@ -126,7 +126,7 @@ public final class Tube {
         return true;
     }
 
-    private static boolean channelTab(String id, String tab, List<BlockCast.Video> out) throws Exception {
+    private static boolean channelTab(String id, String tab, List<Videos.Video> out) throws Exception {
         if (!id.matches("UC[A-Za-z0-9_-]{20,24}") || !tab.matches("videos|shorts|streams")) {
             return true;
         }
@@ -146,8 +146,8 @@ public final class Tube {
             }
         }
 
-        List<BlockCast.Video> shorts = new ArrayList<>();
-        List<BlockCast.Video> videos = new ArrayList<>();
+        List<Videos.Video> shorts = new ArrayList<>();
+        List<Videos.Video> videos = new ArrayList<>();
         collect(root, videos, new ArrayList<>(), name, id, shorts);
         out.addAll(tab.equals("shorts") ? shorts : videos);
         return true;
@@ -205,7 +205,7 @@ public final class Tube {
         return -1;
     }
 
-    private static void collect(JsonElement e, List<BlockCast.Video> out, List<Channel> channels, String owner, String ownerId, List<BlockCast.Video> shorts) {
+    private static void collect(JsonElement e, List<Videos.Video> out, List<Channel> channels, String owner, String ownerId, List<Videos.Video> shorts) {
         boolean full = out.size() >= MAX_VIDEOS;
         if (e == null || full && (shorts == null || shorts.size() >= MAX_VIDEOS)) {
             return;
@@ -219,7 +219,7 @@ public final class Tube {
             JsonObject o = e.getAsJsonObject();
             if (o.has("shortsLockupViewModel") || o.has("reelItemRenderer")) {
                 if (shorts != null && shorts.size() < MAX_VIDEOS) {
-                    BlockCast.Video s = o.has("shortsLockupViewModel")
+                    Videos.Video s = o.has("shortsLockupViewModel")
                         ? shortLockup(o.getAsJsonObject("shortsLockupViewModel"), owner, ownerId)
                         : reel(o.getAsJsonObject("reelItemRenderer"), owner, ownerId);
                     if (s != null && shorts.stream().noneMatch(x -> x.id().equals(s.id()))) {
@@ -230,7 +230,7 @@ public final class Tube {
                 return;
             }
 
-            BlockCast.Video v = null;
+            Videos.Video v = null;
             if (o.has("videoRenderer")) {
                 v = video(o.getAsJsonObject("videoRenderer"));
             } else if (o.has("lockupViewModel")) {
@@ -246,15 +246,15 @@ public final class Tube {
                 }
             }
 
-            BlockCast.Video found = v;
+            Videos.Video found = v;
             if (found != null && !full && out.stream().noneMatch(x -> x.id().equals(found.id()))) {
                 out.add(found);
             }
         }
     }
 
-    private static BlockCast.Video make(String id, String heading, String ch, String channelId, String views, String when, String len) {
-        return new BlockCast.Video(
+    private static Videos.Video make(String id, String heading, String ch, String channelId, String views, String when, String len) {
+        return new Videos.Video(
             id, heading, ch, channelId, instant(when), "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg", number(views), len, ""
         );
     }
@@ -299,7 +299,7 @@ public final class Tube {
         return Instant.now().minusSeconds(Math.min(100L, Long.parseLong(m.group(1))) * unit + 30L).toString();
     }
 
-    private static BlockCast.Video shortLockup(JsonObject r, String owner, String ownerId) {
+    private static Videos.Video shortLockup(JsonObject r, String owner, String ownerId) {
         JsonObject we = find(r, "reelWatchEndpoint");
         String id = str(we, "videoId");
         if (!id.matches("[A-Za-z0-9_-]{11}")) {
@@ -311,7 +311,7 @@ public final class Tube {
         return make(id, ttl.isEmpty() ? "Short" : ttl, owner, ownerId, str(find(meta, "secondaryText"), "content"), "", "SHORT");
     }
 
-    private static BlockCast.Video reel(JsonObject r, String owner, String ownerId) {
+    private static Videos.Video reel(JsonObject r, String owner, String ownerId) {
         String id = str(r, "videoId");
         if (!id.matches("[A-Za-z0-9_-]{11}")) {
             return null;
@@ -321,7 +321,7 @@ public final class Tube {
         return make(id, heading.isEmpty() ? "Short" : heading, owner, ownerId, text(r.get("viewCountText")), "", "SHORT");
     }
 
-    private static BlockCast.Video video(JsonObject r) {
+    private static Videos.Video video(JsonObject r) {
         String id = str(r, "videoId");
         String ttl = text(r.get("title"));
         if (id.isEmpty() || ttl.isEmpty()) {
@@ -339,7 +339,7 @@ public final class Tube {
         );
     }
 
-    private static BlockCast.Video lockup(JsonObject r, String owner, String ownerId) {
+    private static Videos.Video lockup(JsonObject r, String owner, String ownerId) {
         if (!"LOCKUP_CONTENT_TYPE_VIDEO".equals(str(r, "contentType"))) {
             return null;
         }

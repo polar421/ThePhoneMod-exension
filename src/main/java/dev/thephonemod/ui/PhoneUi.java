@@ -15,6 +15,7 @@ import dev.thephonemod.games.Cosmetics;
 import dev.thephonemod.live.Mitch;
 import dev.thephonemod.media.Capture;
 import dev.thephonemod.media.Photos;
+import dev.thephonemod.media.WebCamera;
 import dev.thephonemod.net.NearbyScreens;
 import dev.thephonemod.net.Presence;
 import dev.thephonemod.net.RelayClient;
@@ -58,8 +59,7 @@ public final class PhoneUi extends BetScreens {
         PhoneUiBase.App.CAMERA,
         PhoneUiBase.App.CALL,
         PhoneUiBase.App.WEB,
-        PhoneUiBase.App.VIDEO,
-        PhoneUiBase.App.VIDEO_SHORTS,
+        PhoneUiBase.App.DISCORD,
         PhoneUiBase.App.YT_WATCH,
         PhoneUiBase.App.YT_SHORTS,
         PhoneUiBase.App.MITCH_WATCH,
@@ -82,6 +82,10 @@ public final class PhoneUi extends BetScreens {
         PhoneUiBase.App.CONNECT4_PLAY,
         PhoneUiBase.App.PURRZLE,
         PhoneUiBase.App.RHYTHM_PLAY,
+        PhoneUiBase.App.POOL,
+        PhoneUiBase.App.JAYWALK,
+        PhoneUiBase.App.BLACKJACK,
+        PhoneUiBase.App.POKER,
         PhoneUiBase.App.PET
     );
     static final List<HomeApp> HOME_APPS = List.of(
@@ -99,7 +103,7 @@ public final class PhoneUi extends BetScreens {
         new HomeApp("goals", "Goals", Icons.TROPHY, 0xFFE09A10, PhoneUiBase.App.GOALS, "style"),
         new HomeApp("stream", "Stream Chat", Icons.STREAM, 0xFF7B4FE0, PhoneUiBase.App.STREAM),
         new HomeApp("youtube", "YouTube", Icons.PLAY, 0xFFE8202E, PhoneUiBase.App.YOUTUBE, "stream"),
-        new HomeApp("blockcast", "BlockCast", Icons.CAST, 0xFF14A38B, PhoneUiBase.App.VIDEOS),
+        new HomeApp("discord", "Discord", Icons.DISCORD, 0xFF5865F2, PhoneUiBase.App.DISCORD, "messages"),
         new HomeApp("mitch", "Mitch", Icons.LIVE, 0xFF9146FF, PhoneUiBase.App.MITCH),
         new HomeApp("music", "Music", Icons.MUSIC, 0xFFFF2D55, PhoneUiBase.App.MUSIC),
         new HomeApp("mine", "Mine", Icons.PLAY, 0xFF00C2A8, PhoneUiBase.App.MINE),
@@ -143,7 +147,7 @@ public final class PhoneUi extends BetScreens {
         }
 
         boolean videoCall = ThePhoneMod.calls.state() != CallManager.State.NONE && ThePhoneMod.calls.video();
-        if (!videoCall && !this.inCameraApp()) {
+        if (!videoCall && !this.inCameraApp() && !WebCamera.on()) {
             Capture.setSelfie(false);
         }
     }
@@ -371,7 +375,7 @@ public final class PhoneUi extends BetScreens {
             return true;
         }
 
-        if (this.app == PhoneUiBase.App.WEB) {
+        if (this.inWeb()) {
             return this.webDown(mx, my, button);
         }
 
@@ -861,22 +865,10 @@ public final class PhoneUi extends BetScreens {
                 this.sendBlogComment();
             } else if (f == this.streamField) {
                 this.sendStream();
-            } else if (f == this.twitchChatField) {
-                this.sendTwitchWatch();
             } else if (f == this.tubeField) {
                 this.searchTube();
-            } else if (f == this.videoSearchField) {
-                this.searchVideos();
-            } else if (f == this.commentField) {
-                this.sendComment();
-            } else if (f == this.playlistNameField) {
-                this.createPlaylist();
-            } else if (f == this.liveChatField) {
-                this.sendLiveChat();
             } else if (f == this.twitchChannelField || f == this.youtubeLinkField) {
                 this.focused = null;
-            } else if (f == this.twitchWatchField) {
-                this.watchTwitchChannel();
             } else if (f == this.musicSearchField) {
                 this.searchMusic();
             } else if (f == this.soundCloudField) {
@@ -1011,10 +1003,11 @@ public final class PhoneUi extends BetScreens {
 
     private static final Set<PhoneUiBase.App> SHOWN_TO_OTHERS = EnumSet.of(
         App.HOME, App.CAMERA, App.STACKER, App.STACKER_PLAY, App.STACKER_KEYS, App.STACKER_BATTLE, App.SHOP, App.SNAKE, App.GAMES, App.FLAP, App.RUN,
-        App.SIEGE, App.VIDEOS, App.VIDEO, App.VIDEO_CHANNEL, App.VIDEO_SHORTS, App.YOUTUBE, App.YT_CHANNEL, App.YT_WATCH, App.YT_SHORTS, App.WEB,
+        App.SIEGE, App.YOUTUBE, App.YT_CHANNEL, App.YT_WATCH, App.YT_SHORTS, App.WEB,
         App.CALC, App.CLOCK, App.CHESS, App.CHESS_PLAY, App.DIGGER, App.HOP, App.MITCH, App.MITCH_GO, App.MITCH_WATCH, App.MUSIC, App.MUSIC_NOW,
         App.MINE, App.MINE_EDIT, App.SWEEPER, App.PIXEL, App.PIXEL_POST, App.PET, App.CONNECT4, App.CONNECT4_PLAY, App.SKETCH, App.SKETCH_PLAY,
-        App.PURRZLE, App.RHYTHM, App.RHYTHM_PLAY, App.RHYTHM_BOARD, App.RHYTHM_KEYS, App.CARDS, App.CARDS_PLAY, App.CARDS_DECK, App.GOALS
+        App.PURRZLE, App.RHYTHM, App.RHYTHM_PLAY, App.RHYTHM_BOARD, App.RHYTHM_KEYS, App.CARDS, App.CARDS_PLAY, App.CARDS_DECK, App.GOALS,
+        App.POOL, App.JAYWALK, App.BLACKJACK, App.POKER
     );
     private static final Pattern PRIVATE_SITE = Pattern.compile("(?i)login|log-in|signin|sign-in|signup|account|auth|password|mail|bank|paypal|checkout|wallet|messages|/dm");
 
@@ -1225,19 +1218,6 @@ public final class PhoneUi extends BetScreens {
             case STREAM_SETUP:
                 this.drawStreamSetup(g);
                 break;
-            case VIDEOS:
-            case VIDEO_CHANNEL:
-                this.drawVideos(g);
-                break;
-            case VIDEO:
-                this.drawVideo(g);
-                break;
-            case VIDEO_ACCOUNT:
-                this.drawVideoAccount(g);
-                break;
-            case VIDEO_LIBRARY:
-                this.drawVideoLibrary(g);
-                break;
             case FACETIME:
                 this.drawFaceTime(g);
                 break;
@@ -1252,9 +1232,6 @@ public final class PhoneUi extends BetScreens {
                 break;
             case YT_SHORTS:
                 this.drawTubeShorts(g);
-                break;
-            case VIDEO_SHORTS:
-                this.drawShorts(g);
                 break;
             case WEB:
                 this.drawWeb(g);
@@ -1368,6 +1345,10 @@ public final class PhoneUi extends BetScreens {
                 this.drawSketch(g);
                 break;
             case PURRZLE:
+            case POOL:
+            case JAYWALK:
+            case BLACKJACK:
+            case POKER:
                 this.drawStage(g);
                 break;
             case RHYTHM:
@@ -1396,6 +1377,12 @@ public final class PhoneUi extends BetScreens {
                 break;
             case ADMIN:
                 this.drawAdmin(g);
+                break;
+            case ADMIN_DISCORD:
+                this.drawAccess(g);
+                break;
+            case DISCORD:
+                this.drawDiscord(g);
                 break;
             case ADMIN_REPORTS:
                 this.drawAdminReports(g);

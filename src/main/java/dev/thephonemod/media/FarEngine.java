@@ -310,6 +310,12 @@ final class FarEngine implements Engine {
                 tell = () -> e.signIn(host, realm, then);
             }
             case "crashed" -> tell = () -> e.crashed();
+            case "closed" -> tell = () -> e.closed();
+            case "news" -> {
+                String name = w.text();
+                String s = w.text();
+                tell = () -> e.news(name, s);
+            }
             default -> throw new IOException("the browser said " + what);
         }
 

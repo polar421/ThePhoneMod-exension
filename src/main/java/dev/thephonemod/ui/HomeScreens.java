@@ -12,6 +12,7 @@ import dev.thephonemod.games.FourOnline;
 import dev.thephonemod.games.Rewards;
 import dev.thephonemod.games.Sketch;
 import dev.thephonemod.media.Images;
+import dev.thephonemod.net.DiscordAccess;
 import dev.thephonemod.media.Photos;
 import dev.thephonemod.media.Wallpaper;
 import dev.thephonemod.net.RelayClient;
@@ -103,8 +104,12 @@ abstract class HomeScreens extends LockScreens {
         return null;
     }
 
+    private static boolean has(String key) {
+        return !key.equals("discord") || DiscordAccess.given();
+    }
+
     private static boolean hidden(String key) {
-        return Config.homeHidden.contains(key) && !key.equals("settings");
+        return Config.homeHidden.contains(key) && !key.equals("settings") || !has(key);
     }
 
     private static String cleanName(String s) {
@@ -618,7 +623,7 @@ abstract class HomeScreens extends LockScreens {
 
     private static String folderName(String a, String b) {
         Set<String> tools = Set.of("calculator", "notes", "clock", "settings");
-        Set<String> watch = Set.of("youtube", "blockcast", "mitch", "mine", "music", "stream");
+        Set<String> watch = Set.of("youtube", "mitch", "mine", "music", "stream");
         Set<String> talk = Set.of("messages", "phone", "contacts", "facetime", "snap", "share", "blog");
         Set<String> make = Set.of("camera", "photos", "pixel", "style");
         Set<String> play = Set.of("games", "pet", "goals");
@@ -1217,6 +1222,10 @@ abstract class HomeScreens extends LockScreens {
         y += 4;
 
         for (PhoneUi.HomeApp a : PhoneUi.HOME_APPS) {
+            if (!has(a.key())) {
+                continue;
+            }
+
             boolean off = hidden(a.key());
             int h = 18;
             roundRect(g, this.sx + 4, y, this.sw - 8, h, 5, CARD);

@@ -777,6 +777,7 @@ abstract class RelayActivities extends RelaySocial {
     void updateCheck(RelayCore.Session s, String have, String mc) {
         s.modVersion = have;
         s.mcVersion = mc;
+        this.discord.tell(s);
         RelayCore.Release r = this.newest(mc);
         if (r != null && Proto.validVersion(have) && Proto.compareVersions(r.version(), have) > 0) {
             s.send((byte)88, Proto.w().s(r.version()).s(r.mc()).l(r.size()).b(r.sha256()).b(r.signature()).done());
@@ -928,8 +929,8 @@ abstract class RelayActivities extends RelaySocial {
                 reason = "you can't call yourself";
             } else if (!this.idToName.containsKey(to) || this.blockedEither(to, s.id)) {
                 reason = "unavailable";
-            } else if (!this.allows(to, s.id)) {
-                reason = "unavailable - they only take calls from their contacts";
+            } else if (!this.mayCall(to, s.id, null)) {
+                reason = "you can only call people who added you";
             } else if (this.busy(s.id)) {
                 reason = "busy";
             } else if (this.calls.containsKey(call_id)) {
@@ -970,7 +971,7 @@ abstract class RelayActivities extends RelaySocial {
                     byte[] ring = Proto.w().l(callId).u(gid).u(s.id).s(s.name).z(vid).done();
 
                     for (UUID m : g.members) {
-                        if (!m.equals(s.id) && this.online.get(m) != null && !this.busy(m) && !this.blockedEither(m, s.id)) {
+                        if (!m.equals(s.id) && this.online.get(m) != null && !this.busy(m) && !this.blockedEither(m, s.id) && this.mayCall(m, s.id, g.owner)) {
                             c.invited.add(m);
                             this.sendTo(m, (byte)80, ring);
                         }
@@ -1142,6 +1143,7 @@ abstract class RelayActivities extends RelaySocial {
     private static final byte CALL_LINK = -81;
     private static final byte SCREEN_WATCHERS = -83;
     private static final byte SCREEN = -84;
+    private static final byte NEAR = -85;
     private boolean lettingGo;
 
     private static boolean knowsLink(RelayCore.Session s) {
@@ -1214,6 +1216,7 @@ abstract class RelayActivities extends RelaySocial {
                     }
 
                     s.worldKey = null;
+                    s.sees = Set.of();
                     this.stopWatching(s);
                     this.lookGone(s);
                     this.forgetLooksTo(s.id);
@@ -1226,9 +1229,9 @@ abstract class RelayActivities extends RelaySocial {
 
     private List<RelayCore.Session> sameWorld(RelayCore.Session s, byte[] key) {
         List<RelayCore.Session> out = new ArrayList<>();
-        if (key != null && s.id != null) {
+        if (s.id != null) {
             for (RelayCore.Session o : this.online.values()) {
-                if (o != s && o.id != null && !o.id.equals(s.id) && Arrays.equals(key, o.worldKey) && !this.hasBlocked(s.id, o.id) && !this.hasBlocked(o.id, s.id)) {
+                if (o != s && o.id != null && !o.id.equals(s.id) && (key != null && Arrays.equals(key, o.worldKey) || shared(s.sees, o.sees) != null) && !this.hasBlocked(s.id, o.id) && !this.hasBlocked(o.id, s.id)) {
                     out.add(o);
                 }
             }
@@ -1248,24 +1251,90 @@ abstract class RelayActivities extends RelaySocial {
             }
 
             s.worldKey = key;
+            s.sees = Set.of();
             this.stopWatching(s);
             this.countWatchers(s);
-            if (key != null) {
-                for (RelayCore.Session o : this.sameWorld(s, key)) {
-                    byte[] l = o.look;
-                    if (l != null) {
-                        o.lookSentTo.add(s.id);
-                        s.send((byte)-73, Proto.w().u(o.id).b(l).done());
-                    }
-                }
+            for (RelayCore.Session o : this.sameWorld(s, key)) {
+                this.showLook(o, s);
+            }
 
-                this.sendLook(s, key);
+            this.sendLook(s, key);
+        }
+    }
+
+    private void showLook(RelayCore.Session of, RelayCore.Session to) {
+        byte[] l = of.look;
+        if (l != null) {
+            of.lookSentTo.add(to.id);
+            to.send((byte)-73, Proto.w().u(of.id).b(l).done());
+        }
+    }
+
+    private void hideLook(RelayCore.Session of, RelayCore.Session from) {
+        if (of.lookSentTo.remove(from.id)) {
+            from.send((byte)-73, Proto.w().u(of.id).b(new byte[0]).done());
+        }
+    }
+
+    private static Long shared(Set<Long> a, Set<Long> b) {
+        for (Long t : a) {
+            if (b.contains(t)) {
+                return t;
+            }
+        }
+
+        return null;
+    }
+
+    // players on the same server under another address, in a world shared over the network, ...
+    @Override
+    void sees(RelayCore.Session s, Proto.Reader r) throws IOException {
+        int n = r.i();
+        if (n < 0 || n > 40 || s.id == null || !s.looks.take(1.0)) {
+            return;
+        }
+
+        Set<Long> now = new HashSet<>();
+        for (int i = 0; i < n; i++) {
+            now.add(r.l());
+        }
+
+        byte[] key = s.worldKey;
+        List<RelayCore.Session> before = this.sameWorld(s, key);
+        s.sees = now;
+        List<RelayCore.Session> after = this.sameWorld(s, key);
+        Map<Long, UUID> who = new HashMap<>();
+        for (RelayCore.Session o : after) {
+            Long t = shared(now, o.sees);
+            if (t != null) {
+                who.put(t, o.id);
+                o.send(NEAR, Proto.w().i(1).l(t).u(s.id).done());
+            }
+
+            if (!before.contains(o)) {
+                this.showLook(o, s);
+                this.showLook(s, o);
+            }
+        }
+
+        if (!who.isEmpty()) {
+            Proto.Writer w = Proto.w().i(who.size());
+            who.forEach((t, id) -> w.l(t).u(id));
+            s.send(NEAR, w.done());
+        }
+
+        for (RelayCore.Session o : before) {
+            if (!after.contains(o)) {
+                this.hideLook(o, s);
+                this.hideLook(s, o);
+                this.countWatchers(o);
+                this.countWatchers(s);
             }
         }
     }
 
     void sendLook(RelayCore.Session s, byte[] key) {
-        if (key != null && s.id != null) {
+        if (s.id != null) {
             byte[] l = s.look;
             if (l == null) {
                 this.lookGone(s);
@@ -1289,7 +1358,7 @@ abstract class RelayActivities extends RelaySocial {
 
         s.screen = pl;
         byte[] key = s.worldKey;
-        if (key != null && s.screenWatchers > 0) {
+        if (s.screenWatchers > 0) {
             byte[] out = screenFrom(s.id, pl);
             for (RelayCore.Session o : this.sameWorld(s, key)) {
                 if (o.watchesScreens.contains(s.id) && (pl.length < 10 || o.outboxBytes.get() < 150000L)) {

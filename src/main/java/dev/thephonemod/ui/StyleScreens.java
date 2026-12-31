@@ -9,11 +9,16 @@ import dev.thephonemod.games.Cosmetics;
 import dev.thephonemod.games.PhoneMesh;
 import dev.thephonemod.games.Rewards;
 import dev.thephonemod.games.SignatureSkins;
+import dev.thephonemod.media.Images;
 import dev.thephonemod.tools.Announcer;
 import java.awt.Color;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import javax.imageio.ImageIO;
 
 abstract class StyleScreens extends CaseScreens {
     private static final int ANNOUNCERS = 4;
@@ -437,8 +442,30 @@ abstract class StyleScreens extends CaseScreens {
         this.clipHits(hit0, top, bottom);
     }
 
+    private static final Map<String, Images.LiveTexture> PACK_ICONS = new HashMap<>();
+
+    private static Images.LiveTexture packIcon(String id) {
+        Images.LiveTexture t = new Images.LiveTexture("announcer_" + id);
+        try (InputStream in = StyleScreens.class.getResourceAsStream("/assets/thephonemod/textures/gui/announcer/" + id + ".png")) {
+            t.set(ImageIO.read(in));
+        } catch (Exception e) {
+            ThePhoneMod.LOG.warn("The Phone Mod: couldn't load the picture for {}", id, e);
+        }
+
+        return t;
+    }
+
     private void packHead(Gfx g, Announcer.Pack p, int x, int y) {
         int[] px = SignatureSkins.pixels(p.id());
+        if (px == null) {
+            Images.LiveTexture t = PACK_ICONS.computeIfAbsent(p.id(), StyleScreens::packIcon);
+            if (t.prepare()) {
+                g.image(t.id, x, y, 16, 16, 0, 0, t.width, t.height, t.width, t.height);
+            }
+
+            return;
+        }
+
         for (int i = 0; i < 64; i++) {
             int hx = x + i % 8 * 2;
             int hy = y + i / 8 * 2;
@@ -486,6 +513,11 @@ abstract class StyleScreens extends CaseScreens {
                 this.centeredScaled(g, "SIGNATURE", x + colW / 2, cy + 4, 0.45F, 0xFFFFD54F);
             }
 
+            if (Cosmetics.creator(it)) {
+                roundRect(g, x, cy, colW, 2, 1, 0xFFFFC300);
+                this.centeredScaled(g, "MOD CREATOR", x + colW / 2, cy + cardH - 28, 0.45F, 0xFFFFD54F);
+            }
+
             if (slot == Cosmetics.Slot.CHARM) {
                 Charms.Charm p = it.shape() == Cosmetics.Shape.PIXEL ? Charms.of(it.id()) : null;
                 boolean sec = Cosmetics.secondCharm() != null && Cosmetics.secondCharm().id().equals(it.id());
@@ -531,7 +563,8 @@ abstract class StyleScreens extends CaseScreens {
                 col = Config.coins >= it.price() ? 0xFFFFD54F : 0xFF8A7A50;
             }
 
-            this.centeredScaled(g, this.ellipsize(lab, (int)((colW - 4) / 0.65F)), x + colW / 2, cy + cardH - 11, 0.65F, col);
+            float ls = Math.max(0.5F, Math.min(0.65F, (float)(colW - 4) / Math.max(1, this.font().width(lab))));
+            this.centeredScaled(g, this.ellipsize(lab, (int)((colW - 4) / ls)), x + colW / 2, cy + cardH - 11, ls, col);
             this.hit(x, cy, x + colW, cy + cardH, () -> this.tapCosmetic(it));
             if (owned && Cosmetics.customizable(it)) {
                 int bx = x + colW - 14;

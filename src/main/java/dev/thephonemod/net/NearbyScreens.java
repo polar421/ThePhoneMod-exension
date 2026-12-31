@@ -6,7 +6,6 @@ import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.compat.Gpu;
 import dev.thephonemod.media.Images;
-import dev.thephonemod.media.RenderQuirks;
 import dev.thephonemod.proto.Proto;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -253,7 +252,7 @@ public final class NearbyScreens {
 
         List<Player> all = new ArrayList<>();
         for (Player p : mc.level.players()) {
-            if (p != mc.player && PhoneLooks.lookFor(p.getUUID()) != null && p.distanceToSqr(mc.player) < NEAR * NEAR) {
+            if (p != mc.player && p.distanceToSqr(mc.player) < NEAR * NEAR && PhoneLooks.lookFor(p.getUUID()) != null) {
                 all.add(p);
             }
         }
@@ -261,7 +260,7 @@ public final class NearbyScreens {
         all.sort(Comparator.comparingDouble(p -> p.distanceToSqr(mc.player)));
         Set<UUID> out = new HashSet<>();
         for (Player p : all.subList(0, Math.min(6, all.size()))) {
-            out.add(p.getUUID());
+            out.add(PhoneLooks.lookFor(p.getUUID()).who());
         }
 
         return out;

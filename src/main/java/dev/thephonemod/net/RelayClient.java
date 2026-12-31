@@ -47,6 +47,8 @@ public final class RelayClient {
     public volatile boolean resumeSupported;
     public volatile int relayHoldSeconds;
     public volatile int videoRate = 40;
+    // set once the relay has shown it's 1.1.6 or newer, older ones hang up on messages they don't know
+    public volatile boolean modern;
     public volatile int mediaBytes = 3_000_000;
     public volatile int graceExpired;
     public volatile int resumes;
@@ -521,6 +523,7 @@ public final class RelayClient {
                         Proto.Reader me = f.reader();
                         this.myName = me.s();
                         this.videoRate = me.more() ? me.i() : 40;
+                        this.modern = false;
                         this.mediaBytes = me.more() ? me.i() : 3_000_000;
                         this.loggedIn = true;
                         this.setRemoved(false);

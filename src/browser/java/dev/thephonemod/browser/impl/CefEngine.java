@@ -10,6 +10,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Vector;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -57,6 +60,11 @@ public final class CefEngine implements Engine {
     };
     private CefRequestContext secrets;
     final Map<String, String> switches = new HashMap<>();
+    private static final ScheduledExecutorService LATER = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "The Phone Mod browser closing");
+        t.setDaemon(true);
+        return t;
+    });
     private final Map<CefBrowser, PageImpl> pages = new ConcurrentHashMap<>();
 
     @Override
@@ -163,7 +171,7 @@ public final class CefEngine implements Engine {
 
     private Engine.Events events(CefBrowser b) {
         PageImpl p = b == null ? null : this.pages.get(b);
-        return p == null ? null : p.events;
+        return p == null || p.closed ? null : p.events;
     }
 
     private void tell(CefBrowser b, Consumer<Engine.Events> what) {
@@ -210,6 +218,17 @@ public final class CefEngine implements Engine {
             }
 
             @Override
+            public boolean onBeforeBrowse(CefBrowser browser, CefFrame frame, CefRequest req, boolean gesture, boolean redirect) {
+                String url = req.getURL();
+                if (CefEngine.this.events(browser) == null || url == null || url.matches("(?is)(https?|about|data|blob|file|javascript|chrome-error|chrome|filesystem|view-source):.*")) {
+                    return false;
+                }
+
+                CefEngine.this.tell(browser, e -> e.popup(url, gesture));
+                return true;
+            }
+
+            @Override
             public boolean onOpenURLFromTab(CefBrowser browser, CefFrame frame, String url, boolean gesture) {
                 Engine.Events e = CefEngine.this.events(browser);
                 if (e == null) {
@@ -236,12 +255,18 @@ public final class CefEngine implements Engine {
 
             @Override
             public void onBeforeClose(CefBrowser browser) {
+                PageImpl p = CefEngine.this.pages.get(browser);
+                if (p != null && !p.closed) {
+                    CefEngine.this.tell(browser, Engine.Events::closed);
+                }
+
                 CefEngine.this.pages.remove(browser);
             }
 
             @Override
             public boolean onBeforePopup(CefBrowser browser, CefFrame frm, String target, String name) {
-                if (target != null && !target.isEmpty() && CefEngine.this.events(browser) == null) {
+                PageImpl p = CefEngine.this.pages.get(browser);
+                if (target != null && !target.isEmpty() && p != null && !p.closed && p.events == null) {
                     browser.loadURL(target);
                 }
 
@@ -476,7 +501,11 @@ public final class CefEngine implements Engine {
         }
 
         PageImpl p = new PageImpl(events);
-        p.start(new PhoneBrowser(this.client, "about:blank", w, hgt, scale, 60, secret ? this.secrets : null, frames::frame));
+        p.start(new PhoneBrowser(this.client, "about:blank", w, hgt, scale, 60, secret ? this.secrets : null, (px, fw, fh) -> {
+            if (!p.closed) {
+                frames.frame(px, fw, fh);
+            }
+        }));
         p.b.resize(w, hgt);
         return p;
     }
@@ -526,7 +555,7 @@ public final class CefEngine implements Engine {
             }
 
             if (close) {
-                this.b.close(true);
+                this.leave();
                 return;
             }
 
@@ -538,6 +567,8 @@ public final class CefEngine implements Engine {
                         if (url != null) {
                             CefEngine.this.tell(this.b, e -> e.popup(url, asked));
                         }
+                    } else if (name.startsWith("Target.")) {
+                        CefEngine.this.tell(this.b, e -> e.news(name, what));
                     }
                 });
             }
@@ -563,6 +594,13 @@ public final class CefEngine implements Engine {
             this.b.loadURL(url);
         }
 
+        // closing in the middle of a page change takes all of Chromium down
+        private void leave() {
+            this.b.stopLoad();
+            this.b.setWindowlessFrameRate(1);
+            LATER.schedule(() -> this.b.close(true), 400L, TimeUnit.MILLISECONDS);
+        }
+
         @Override
         public void close() {
             synchronized (this) {
@@ -576,7 +614,7 @@ public final class CefEngine implements Engine {
                 }
             }
 
-            this.b.close(true);
+            this.leave();
         }
 
         @Override

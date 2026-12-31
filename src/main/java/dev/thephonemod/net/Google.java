@@ -362,7 +362,7 @@ public final class Google {
                             ThePhoneMod.ui().toast("Signed in to Google");
                             fetchName();
                         } else if (reply.ok() && j.has("access_token")) {
-                            error = "Google didn't let BlockCast stay signed in - try again";
+                            error = "Google didn't let The Phone Mod stay signed in - try again";
                         } else {
                             error = reply.status() == 0
                                 ? reply.error()

@@ -11,6 +11,7 @@ import dev.thephonemod.games.BeatHop;
 import dev.thephonemod.games.Bets;
 import dev.thephonemod.games.BlockGame;
 import dev.thephonemod.games.CatGrid;
+import dev.thephonemod.games.CrossGame;
 import dev.thephonemod.games.FlapGame;
 import dev.thephonemod.games.Rewards;
 import dev.thephonemod.games.RunGame;
@@ -18,13 +19,17 @@ import dev.thephonemod.games.SiegeGame;
 import dev.thephonemod.games.SnakeGame;
 import dev.thephonemod.games.Sweeper;
 import dev.thephonemod.games.hd.BattleView;
+import dev.thephonemod.games.hd.BlackjackStage;
 import dev.thephonemod.games.hd.BlocksStage;
 import dev.thephonemod.games.hd.Canvas;
 import dev.thephonemod.games.hd.CatStage;
+import dev.thephonemod.games.hd.CrossStage;
 import dev.thephonemod.games.hd.DiggerStage;
 import dev.thephonemod.games.hd.FlapStage;
 import dev.thephonemod.games.hd.HopStage;
 import dev.thephonemod.games.hd.Mc;
+import dev.thephonemod.games.hd.PokerStage;
+import dev.thephonemod.games.hd.PoolStage;
 import dev.thephonemod.games.hd.RunStage;
 import dev.thephonemod.games.hd.SiegeStage;
 import dev.thephonemod.games.hd.Skin;
@@ -39,7 +44,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 
-abstract class StageScreens extends SafariScreens {
+abstract class StageScreens extends DiscordScreens {
     interface Touch {
         default void press(float x, float y) {
         }
@@ -98,6 +103,10 @@ abstract class StageScreens extends SafariScreens {
             case DIGGER -> new DiggerStage(this.gamePhone);
             case HOP -> new HopStage(this.gamePhone);
             case PURRZLE -> new CatStage(this.gamePhone);
+            case POOL -> new PoolStage(this.gamePhone);
+            case JAYWALK -> new CrossStage(this.gamePhone);
+            case BLACKJACK -> new BlackjackStage(this.gamePhone);
+            case POKER -> new PokerStage(this.gamePhone);
             default -> null;
         };
     }
@@ -421,6 +430,32 @@ abstract class StageScreens extends SafariScreens {
         }
 
         @Override
+        public int coins() {
+            return Config.coins;
+        }
+
+        @Override
+        public int winnable() {
+            return Bets.left();
+        }
+
+        @Override
+        public void stake(int coins) {
+            Rewards.spend(coins);
+        }
+
+        @Override
+        public void payOut(int staked, int back) {
+            Bets.payOut(staked, back);
+        }
+
+        @Override
+        public boolean buyIn(String game, int coins) {
+            Bets.cancel();
+            return coins == 0 || Bets.left() > 0 && Bets.place(game, coins, 0);
+        }
+
+        @Override
         public int finished(Object game) {
             if (game instanceof RunGame r) {
                 return Rewards.runOver(r);
@@ -445,6 +480,14 @@ abstract class StageScreens extends SafariScreens {
                 Rewards.earn(coins);
                 Config.save();
                 return coins;
+            } else if (game instanceof PoolStage.Result r) {
+                return Rewards.poolOver(r.won(), r.skill());
+            } else if (game instanceof CrossGame c) {
+                return Rewards.crossOver(c);
+            } else if (game instanceof BlackjackStage.Result r) {
+                return Rewards.blackjackOver(r.won(), r.natural(), this.get("blackjack"));
+            } else if (game instanceof PokerStage.Result r) {
+                return Rewards.pokerOver(r.place());
             }
 
             return 0;

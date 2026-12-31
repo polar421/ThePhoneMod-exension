@@ -60,7 +60,7 @@ public final class PhoneSounds {
     private static void ui(SoundEvent e, float pitch, float vol, int delay) {
         float v = vol * volume();
         if (v > 0.002F) {
-            SimpleSoundInstance s = SimpleSoundInstance.forUI(e, pitch, v);
+            SimpleSoundInstance s = Shims.ui(e, pitch, v);
             if (delay > 0) {
                 Minecraft.getInstance().getSoundManager().playDelayed(s, delay);
             } else {

@@ -2,6 +2,7 @@ package dev.thephonemod.call;
 
 import dev.thephonemod.Config;
 import dev.thephonemod.ThePhoneMod;
+import dev.thephonemod.compat.Shims;
 import dev.thephonemod.net.Presence;
 import dev.thephonemod.tools.Alarms;
 import dev.thephonemod.tools.Announcer;
@@ -27,7 +28,6 @@ import javax.sound.sampled.Clip;
 import javax.sound.sampled.FloatControl;
 import javax.sound.sampled.FloatControl.Type;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -202,7 +202,7 @@ public final class Ringtones {
 
             for (Note n : tune.notes()) {
                 if (n.tick() == at) {
-                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(n.sound(), pitch(n.semitone()), 0.8F));
+                    Minecraft.getInstance().getSoundManager().play(Shims.ui(n.sound(), pitch(n.semitone()), 0.8F));
                 }
             }
 

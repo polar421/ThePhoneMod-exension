@@ -9,14 +9,12 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.network.chat.Component;
 
-final class PhoneScreen extends Screen {
+final class PhoneScreen extends DrawnScreen {
     private boolean textInputOn;
     final Screen parent;
 
     PhoneScreen(Screen parent) {
-        super(Component.literal("Phone"));
         this.parent = parent;
     }
 
@@ -31,16 +29,9 @@ final class PhoneScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+    void paint(GuiGraphicsExtractor g, int mx, int my) {
         this.syncTextInput();
         ThePhoneMod.ui().render(new GfxImpl(g), mx, my);
-    }
-
-    @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float pt) {
-        if (Minecraft.getInstance().level == null) {
-            super.extractBackground(g, mx, my, pt);
-        }
     }
 
     @Override

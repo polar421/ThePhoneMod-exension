@@ -108,7 +108,7 @@ final class LoopbackSignIn {
                             String code = q.get("code");
                             String err = q.get("error");
                             if (code != null && !code.isEmpty()) {
-                                respond(s.getOutputStream(), 200, "You're signed in to BlockCast. You can close this tab and go back to Minecraft.");
+                                respond(s.getOutputStream(), 200, "You're signed in. You can close this tab and go back to Minecraft.");
                                 this.finish(code, null);
                             } else {
                                 respond(s.getOutputStream(), 200, "Sign-in was cancelled. You can close this tab.");

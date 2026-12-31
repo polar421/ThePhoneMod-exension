@@ -17,7 +17,6 @@ import dev.thephonemod.games.Rewards;
 import dev.thephonemod.live.Mitch;
 import dev.thephonemod.proto.Proto;
 import dev.thephonemod.video.Recorder;
-import dev.thephonemod.video.codec.HdVideo;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -113,7 +112,7 @@ public final class Capture {
 
         CallManager calls = ThePhoneMod.calls;
         boolean callCam = calls.state() != CallManager.State.NONE && calls.video() && calls.cameraOn() && !calls.sharing();
-        return callCam || ThePhoneMod.ui().inCameraApp();
+        return callCam || ThePhoneMod.ui().inCameraApp() || WebCamera.on();
     }
 
     public static boolean armOutOnBody() {
@@ -123,7 +122,7 @@ public final class Capture {
     private static boolean cameraOpen() {
         CallManager calls = ThePhoneMod.calls;
         boolean callCam = calls.state() != CallManager.State.NONE && calls.video() && calls.cameraOn() && !calls.sharing();
-        return callCam || ThePhoneMod.ui().inCameraApp() || Mitch.streaming() || Recorder.recording();
+        return callCam || ThePhoneMod.ui().inCameraApp() || Mitch.streaming() || Recorder.recording() || WebCamera.on();
     }
 
     private static boolean needsExtra() {
@@ -133,7 +132,7 @@ public final class Capture {
     private static boolean sharper() {
         Minecraft mc = Minecraft.getInstance();
         int have = mc.getWindow().getHeight();
-        if (Shaders.active() || !Gpu.ownSize()) {
+        if (Shaders.active() || !Gpu.ownSize() || Room.left() < 2) {
             sharper = false;
         } else if (Recorder.recording()) {
             sharper = Recorder.hdHeight() > have * 1.05F;
@@ -153,6 +152,10 @@ public final class Capture {
             h = Math.max(960, CallVideo.size().hdHeight);
         }
 
+        if (Room.left() < 2) {
+            h = Math.min(h, Room.left() == 0 ? 640 : 1280);
+        }
+
         h &= ~15;
         return new int[]{h * 9 / 16 & ~1, h};
     }
@@ -163,7 +166,7 @@ public final class Capture {
     }
 
     private static boolean liveDue() {
-        return cameraOpen() && !CameraFeed.busy() && System.nanoTime() >= nextLive - 1_500_000L;
+        return cameraOpen() && !Room.waiting() && !CameraFeed.busy() && System.nanoTime() >= nextLive - 1_500_000L;
     }
 
     private static void markLive() {
@@ -223,11 +226,15 @@ public final class Capture {
             if (!Shaders.active() && Gpu.ownSize()) {
                 Window win = mc.getWindow();
                 int[] size = passSize();
-                passRestoreSize = new int[]{win.getWidth(), win.getHeight()};
-                ownSize = true;
-                CameraView.begin(size[0], size[1]);
-                win.setWidth(size[0]);
-                win.setHeight(size[1]);
+                try {
+                    CameraView.begin(size[0], size[1]);
+                    passRestoreSize = new int[]{win.getWidth(), win.getHeight()};
+                    ownSize = true;
+                    win.setWidth(size[0]);
+                    win.setHeight(size[1]);
+                } catch (RuntimeException | OutOfMemoryError e) {
+                    Room.failed(e);
+                }
             }
         }
     }
@@ -262,6 +269,7 @@ public final class Capture {
     }
 
     public static void onSelfieRendered() {
+        Room.worked();
         if (photoPass) {
             develop();
         }
@@ -274,7 +282,9 @@ public final class Capture {
             }
         } else if (!cameraOpen()) {
             CameraFeed.rest();
-            CameraView.rest();
+            if (CameraView.rest()) {
+                selfView.clear();
+            }
         } else if (!needsExtra() && liveDue()) {
             markLive();
             live();
@@ -325,6 +335,11 @@ public final class Capture {
             CallManager calls = ThePhoneMod.calls;
             boolean send = calls.state() == CallManager.State.ACTIVE && calls.video() && calls.cameraOn() && !calls.sharing();
             stream(sinks, calls.effectiveQuality(), 0.0F, send, Mitch.streaming(), false);
+            if (WebCamera.due()) {
+                WebCamera.requested();
+                sinks.add(new CameraFeed.Sink(CameraFeed.call, WebCamera::picture));
+            }
+
             CameraFeed.grab(from, 9.0F / 16.0F, closer, sinks);
         } finally {
             Perf.capture(System.nanoTime() - t0);

@@ -129,6 +129,8 @@ public final class Cosmetics {
         l.add(new Item("fx_lights", "Northern lights", Slot.CASE, Shape.CASE_LIGHTS, 0xFF153A44, 0xFF3EE0A0, 220, null));
         l.add(new Item("fx_grid", "Neon grid", Slot.CASE, Shape.CASE_GRID, 0xFF1A0E30, 0xFFFF5CC8, 200, null));
 
+        l.add(new Item("head_nickklips", "nickklips", Slot.CHARM, Shape.HEAD, 0xFF141414, 0xFF8A8A8A, 0, null));
+        l.add(new Item("head_reking", "reking", Slot.CHARM, Shape.HEAD, 0xFF2C5A78, 0xFFD9B64A, 0, null));
         l.add(new Item("head_pig", "Pig", Slot.CHARM, Shape.HEAD, 0xFFEFA3A0, 0xFFD98383, 0, null));
         l.add(new Item("head_patrick", "PatrickTheLol", Slot.CHARM, Shape.HEAD, 0xFF38D430, 0xFF7DEE72, 0, null));
 
@@ -142,6 +144,10 @@ public final class Cosmetics {
 
     public static boolean signature(Item i) {
         return i != null && "signature".equals(i.goal());
+    }
+
+    public static boolean creator(Item i) {
+        return i != null && (i.id().equals("head_nickklips") || i.id().equals("head_reking"));
     }
 
     private static boolean pig(Item i) {

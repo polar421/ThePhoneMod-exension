@@ -62,7 +62,13 @@ abstract class SafariSheets extends SafariBase {
     private boolean swipeHeld;
     private Object swipeGone;
 
+    boolean webBig;
+
     abstract void visit(String url);
+
+    abstract boolean inWeb();
+
+    abstract void goBig(boolean on);
 
     abstract void startFinding(String txt);
 
@@ -254,11 +260,11 @@ abstract class SafariSheets extends SafariBase {
         float top = this.sy + (this.webWide() ? 4.0F : 14.0F);
         float yEnd = this.sy + this.sh - (this.webWide() ? 4.0F : 9.0F);
         float h = Math.min(all, yEnd - top);
-        float x = Mth.clamp(m.x - w * 0.3F, this.sx + 4.0F, this.sx + this.sw - w - 4.0F);
+        float x = clamp(m.x - w * 0.3F, this.sx + 4.0F, this.sx + this.sw - w - 4.0F);
         float y = m.y + h + 4.0F <= yEnd ? m.y + 4.0F : m.y - h - 4.0F >= top ? m.y - h - 4.0F : yEnd - h;
         float grow = 0.72F + 0.28F * in;
-        float ax = Mth.clamp(m.x, x, x + w);
-        float ay = Mth.clamp(m.y, y, y + h);
+        float ax = clamp(m.x, x, x + w);
+        float ay = clamp(m.y, y, y + h);
         boolean moving = in < 0.98F || in > 1.02F;
         if (moving) {
             float dx = ax * (1.0F - grow);
@@ -360,7 +366,7 @@ abstract class SafariSheets extends SafariBase {
         }
 
         if (t.page.reader == 2) {
-            int n = by == 0 ? 19 : Mth.clamp((int)Config.num("safari.reader.size", 19) + by * 2, 13, 35);
+            int n = by == 0 ? 19 : clamp((int)Config.num("safari.reader.size", 19) + by * 2, 13, 35);
             Config.put("safari.reader.size", String.valueOf(n));
             this.readNow(t);
             return;
@@ -376,7 +382,7 @@ abstract class SafariSheets extends SafariBase {
             }
         }
 
-        int next = by == 0 ? 100 : SIZES[Mth.clamp(i + by, 0, SIZES.length - 1)];
+        int next = by == 0 ? 100 : SIZES[clamp(i + by, 0, SIZES.length - 1)];
         WebStore.zoom(host, next / 100.0);
         t.page.zoom(next / 100.0);
         if (this.menu == null) {
@@ -441,7 +447,11 @@ abstract class SafariSheets extends SafariBase {
             }
         }
 
-        m.add(this.phoneAcross() ? "Turn Upright" : "Rotate Phone", "rotate", this::rotatePhone).gap();
+        if (!this.webBig) {
+            m.add(this.phoneAcross() ? "Turn Upright" : "Rotate Phone", "rotate", this::rotatePhone);
+        }
+
+        m.add(this.webBig ? "Back to the Phone" : "Full Screen", this.webBig ? "shrink" : "expand", () -> this.goBig(!this.webBig)).gap();
         boolean marked = WebStore.has(WebStore.Shelf.BOOKMARKS, t.url);
         m.add(marked ? "Remove Bookmark" : "Add Bookmark", "book", () -> {
             if (marked) {
@@ -1339,7 +1349,7 @@ abstract class SafariSheets extends SafariBase {
 
     boolean webFiles(List<Path> l) {
         Tab t = Safari.front();
-        if (this.app != PhoneUiBase.App.WEB || t.files == null || l.isEmpty()) {
+        if (!this.inWeb() || t.files == null || l.isEmpty()) {
             return false;
         }
 
@@ -1487,11 +1497,11 @@ abstract class SafariSheets extends SafariBase {
         float h = Math.min(all, Math.min(bot - top, 11.5F * row));
         float ax = p.main() ? px + p.x() * u : this.sx + (this.sw - w) / 2.0F;
         float ay = p.main() ? py + (p.y() + p.h()) * u + 2.0F : this.sy + (this.sh - h) / 2.0F;
-        float x = Mth.clamp(ax, this.sx + 4.0F, this.sx + this.sw - w - 4.0F);
+        float x = clamp(ax, this.sx + 4.0F, this.sx + this.sw - w - 4.0F);
         float y = ay + h <= bot ? ay : p.main() && py + p.y() * u - h - 2.0F >= top ? py + p.y() * u - h - 2.0F : bot - h;
         if (this.pickGlide.max == 0.0F && all > h) {
             this.pickGlide.size(all, h);
-            this.pickGlide.at = Mth.clamp(at - h / 2.0F + row / 2.0F, 0.0F, all - h);
+            this.pickGlide.at = clamp(at - h / 2.0F + row / 2.0F, 0.0F, all - h);
         }
 
         Symbols.shadow(g, x, y, w, h, 5.0F * this.k, 5.0F, Math.round(110.0F * in));
@@ -1612,14 +1622,14 @@ abstract class SafariSheets extends SafariBase {
         String no = switch (a.kind) {
             case ALERT -> null;
             case POPUP -> "Block";
-            case MIC -> "Don’t Allow";
+            case MIC, CAMERA -> "Don’t Allow";
             default -> "Cancel";
         };
         String yes = switch (a.kind) {
             case ALERT -> "Close";
             case SIGN_IN -> "Log In";
             case DOWNLOAD -> "Download";
-            case POPUP, MIC -> "Allow";
+            case POPUP, MIC, CAMERA -> "Allow";
             default -> "OK";
         };
         float half = no == null ? w : w / 2.0F;
@@ -1793,7 +1803,7 @@ abstract class SafariSheets extends SafariBase {
             float all = headH + (l.size() + cols - 1) / cols * row + 4.0F;
             this.tabsGlide.reset();
             this.tabsGlide.size(all, bottom - top);
-            this.tabsGlide.at = Mth.clamp(headH + (float)(at / cols) * row - (bottom - top - ch) / 2.0F, 0.0F, this.tabsGlide.max);
+            this.tabsGlide.at = clamp(headH + (float)(at / cols) * row - (bottom - top - ch) / 2.0F, 0.0F, this.tabsGlide.max);
         }
 
         if (front.secret && l.stream().allMatch(Tab::blank) && l.size() == 1 && over > 0.99F) {

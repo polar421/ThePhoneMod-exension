@@ -5,7 +5,7 @@ import dev.thephonemod.compat.Compat;
 import dev.thephonemod.games.Rewards;
 import dev.thephonemod.media.Images;
 import dev.thephonemod.media.WebView;
-import dev.thephonemod.net.BlockCast;
+import dev.thephonemod.net.Videos;
 import dev.thephonemod.net.Tube;
 import dev.thephonemod.net.YouTube;
 import java.util.List;
@@ -24,9 +24,9 @@ abstract class TubeScreens extends GoalScreens {
     private int tubeTab;
     private Tube.Channel tubeChannel;
     private int channelTab;
-    private BlockCast.Video tubeVideo;
-    private List<BlockCast.Video> upNext = List.of();
-    private List<BlockCast.Video> shortList = List.of();
+    private Videos.Video tubeVideo;
+    private List<Videos.Video> upNext = List.of();
+    private List<Videos.Video> shortList = List.of();
     private int shortAt;
     private final Spring shortSlide = new Spring(0.0F, 260.0F, 0.9F);
     private String track = "";
@@ -83,9 +83,9 @@ abstract class TubeScreens extends GoalScreens {
         int firstHit = this.hits.size();
         int y = y0 + 3 - this.scroll;
         if (this.tubeTab == 2 || this.tubeTab == 3) {
-            List<BlockCast.Video> lst = (this.tubeTab == 2 ? YouTube.later() : YouTube.history())
+            List<Videos.Video> lst = (this.tubeTab == 2 ? YouTube.later() : YouTube.history())
                 .stream()
-                .filter(v -> !BlockCast.isTwitch(v.id()))
+                .filter(v -> !Videos.isTwitch(v.id()))
                 .toList();
             if (lst.isEmpty()) {
                 y = this.message(g, y + 20, this.tubeTab == 2 ? "Videos you save show up here" : "Videos you watch show up here");
@@ -177,10 +177,10 @@ abstract class TubeScreens extends GoalScreens {
         }
     }
 
-    private int cards(Gfx g, List<BlockCast.Video> lst, int y, int y0, int bot) {
+    private int cards(Gfx g, List<Videos.Video> lst, int y, int y0, int bot) {
         int w = this.sw - 10;
         int th = w * 9 / 16;
-        for (BlockCast.Video v : lst) {
+        for (Videos.Video v : lst) {
             List<String> heading = this.wrapMax(v.title(), (int)((w - 4) / 0.7F), 2);
             int h = th + 4 + heading.size() * 8 + 8;
             if (y + h > y0 && y < bot) {
@@ -203,10 +203,10 @@ abstract class TubeScreens extends GoalScreens {
         return y;
     }
 
-    private String meta(BlockCast.Video v, boolean owner) {
+    private String meta(Videos.Video v, boolean owner) {
         StringBuilder b = new StringBuilder(owner ? v.channel() : "");
-        String views = v.views() < 0L ? "" : v.duration().equals("LIVE") ? BlockCast.views(v.views()).replaceAll(" views?$", " watching") : BlockCast.views(v.views());
-        for (String s : new String[]{views, BlockCast.age(v.published())}) {
+        String views = v.views() < 0L ? "" : v.duration().equals("LIVE") ? Videos.views(v.views()).replaceAll(" views?$", " watching") : Videos.views(v.views());
+        for (String s : new String[]{views, Videos.age(v.published())}) {
             if (!s.isEmpty()) {
                 b.append(b.isEmpty() ? "" : " · ").append(s);
             }
@@ -215,7 +215,7 @@ abstract class TubeScreens extends GoalScreens {
         return b.toString();
     }
 
-    private void thumb(Gfx g, BlockCast.Video v, int x, int y, int w, int h) {
+    private void thumb(Gfx g, Videos.Video v, int x, int y, int w, int h) {
         this.drawThumb(g, v.thumb(), x, y, w, h);
         String d = v.duration();
         if (!d.isEmpty() && !d.equals("SHORT")) {
@@ -225,19 +225,19 @@ abstract class TubeScreens extends GoalScreens {
         }
     }
 
-    private int shortGrid(Gfx g, List<BlockCast.Video> all, int y, int y0, int btm) {
+    private int shortGrid(Gfx g, List<Videos.Video> all, int y, int y0, int btm) {
         int w = (this.sw - 13) / 2;
         int th = w * 16 / 9;
         int h = th + 19;
         for (int i = 0; i < all.size(); i++) {
-            BlockCast.Video v = all.get(i);
+            Videos.Video v = all.get(i);
             int x = this.sx + 5 + i % 2 * (w + 3);
             int cy = y + i / 2 * h;
             if (cy + h > y0 && cy < btm) {
                 this.drawThumb(g, v.thumb(), x, cy, w, th);
                 if (v.views() >= 0L) {
                     shade(g, x, cy + th - 14, x + w, cy + th, 0, 0xAA000000);
-                    this.fitScaled(g, BlockCast.views(v.views()), x + 3, cy + th - 7, w - 6, 0.55F, -1);
+                    this.fitScaled(g, Videos.views(v.views()), x + 3, cy + th - 7, w - 6, 0.55F, -1);
                 }
 
                 int ty = cy + th + 2;
@@ -255,7 +255,7 @@ abstract class TubeScreens extends GoalScreens {
     }
 
     private void avatar(Gfx g, Tube.Channel c, int cx, int cy, int r) {
-        Images.LiveTexture t = c.avatar().isEmpty() ? null : BlockCast.thumb(c.avatar());
+        Images.LiveTexture t = c.avatar().isEmpty() ? null : Videos.thumb(c.avatar());
         if (t != null && t.prepare()) {
             CallScreens.cover(g, t, cx - r, cy - r, r * 2, r * 2);
         } else {
@@ -305,7 +305,7 @@ abstract class TubeScreens extends GoalScreens {
         this.endList(g, firstHit, y, y0, btm);
     }
 
-    private void tubeMenu(BlockCast.Video v) {
+    private void tubeMenu(Videos.Video v) {
         this.openPopup(
             v.title(),
             List.of(
@@ -316,11 +316,11 @@ abstract class TubeScreens extends GoalScreens {
         );
     }
 
-    private void saveTube(BlockCast.Video v) {
+    private void saveTube(Videos.Video v) {
         this.toast(YouTube.toggleLater(v) ? "Saved" : "Removed from Saved");
     }
 
-    private void watchOutside(BlockCast.Video v) {
+    private void watchOutside(Videos.Video v) {
         if (WebView.current() != null && !WebView.paused()) {
             WebView.togglePause();
         }
@@ -328,7 +328,7 @@ abstract class TubeScreens extends GoalScreens {
         Compat.openUrl("https://www.youtube.com/" + (v.duration().equals("SHORT") ? "shorts/" : "watch?v=") + v.id());
     }
 
-    public void openTube(BlockCast.Video v, List<BlockCast.Video> list) {
+    public void openTube(Videos.Video v, List<Videos.Video> list) {
         if (v.duration().equals("SHORT")) {
             this.openShort(List.of(v), 0);
             return;
@@ -348,7 +348,7 @@ abstract class TubeScreens extends GoalScreens {
     }
 
     @Override
-    void openVideo(BlockCast.Video v) {
+    void openVideo(Videos.Video v) {
         this.openTube(v, List.of());
     }
 
@@ -393,7 +393,7 @@ abstract class TubeScreens extends GoalScreens {
     }
 
     void drawTubeWatch(Gfx g) {
-        BlockCast.Video v = this.tubeVideo;
+        Videos.Video v = this.tubeVideo;
         if (v == null) {
             this.goBack();
             return;
@@ -466,7 +466,7 @@ abstract class TubeScreens extends GoalScreens {
         this.chip(g, this.sx + 8 + bw, y, bw, "Share", false, () -> this.shareVideo(v));
         this.chip(g, this.sx + 10 + bw * 2, y, bw, "On PC", false, () -> this.watchOutside(v));
         y += 17;
-        for (BlockCast.Video n : this.upNext) {
+        for (Videos.Video n : this.upNext) {
             if (n.id().equals(v.id()) || n.duration().equals("SHORT")) {
                 continue;
             }
@@ -725,14 +725,12 @@ abstract class TubeScreens extends GoalScreens {
         return super.fullScreenVideo() || this.videoFull && this.app == PhoneUiBase.App.YT_WATCH && Compat.phoneOpen();
     }
 
-    @Override
     public boolean watchingVideo() {
-        return super.watchingVideo()
-            || this.app == PhoneUiBase.App.YT_WATCH && this.tubePlaying()
+        return this.app == PhoneUiBase.App.YT_WATCH && this.tubePlaying()
             || this.app == PhoneUiBase.App.YT_SHORTS && WebView.current() != null;
     }
 
-    private void openShort(List<BlockCast.Video> list, int at) {
+    private void openShort(List<Videos.Video> list, int at) {
         this.shortList = list;
         this.shortAt = at;
         this.shortSlide.snap(0.0F);
@@ -740,12 +738,12 @@ abstract class TubeScreens extends GoalScreens {
         this.startShort();
     }
 
-    private BlockCast.Video shortNow() {
+    private Videos.Video shortNow() {
         return this.shortList.isEmpty() ? null : this.shortList.get(Math.floorMod(this.shortAt, this.shortList.size()));
     }
 
     private void startShort() {
-        BlockCast.Video v = this.shortNow();
+        Videos.Video v = this.shortNow();
         String id = "short:" + v.id();
         if (WebView.canPlay(id)) {
             WebView.play(id);
@@ -757,7 +755,7 @@ abstract class TubeScreens extends GoalScreens {
     }
 
     void drawTubeShorts(Gfx g) {
-        BlockCast.Video v = this.shortNow();
+        Videos.Video v = this.shortNow();
         if (v == null) {
             this.goBack();
             return;
@@ -781,7 +779,7 @@ abstract class TubeScreens extends GoalScreens {
         }
 
         if (off != 0 && this.shortList.size() > 1) {
-            BlockCast.Video old = this.shortList.get(Math.floorMod(this.shortAt + (off > 0 ? -1 : 1), this.shortList.size()));
+            Videos.Video old = this.shortList.get(Math.floorMod(this.shortAt + (off > 0 ? -1 : 1), this.shortList.size()));
             this.drawThumb(g, old.thumb(), vx, vy + (off > 0 ? -vh - 6 : vh + 6), vw, vh);
         }
 
@@ -826,16 +824,12 @@ abstract class TubeScreens extends GoalScreens {
         }
     }
 
-    @Override
     boolean shortsSwipes() {
-        return super.shortsSwipes() || this.app == PhoneUiBase.App.YT_SHORTS;
+        return this.app == PhoneUiBase.App.YT_SHORTS;
     }
 
-    @Override
     void shortsStep(int by) {
-        if (this.app != PhoneUiBase.App.YT_SHORTS) {
-            super.shortsStep(by);
-        } else if (this.shortList.size() > 1) {
+        if (this.shortList.size() > 1) {
             this.shortAt = Math.floorMod(this.shortAt + by, this.shortList.size());
             this.shortSlide.snap(by > 0 ? 1.0F : -1.0F);
             this.shortSlide.to(0.0F);

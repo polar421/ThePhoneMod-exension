@@ -516,7 +516,9 @@ public final class PhoneData {
     }
 
     public List<Contact> requests() {
-        return this.withState(2);
+        List<Contact> l = this.withState(2);
+        l.removeIf(c -> Config.denied.contains(c.id));
+        return l;
     }
 
     public List<Contact> pending() {

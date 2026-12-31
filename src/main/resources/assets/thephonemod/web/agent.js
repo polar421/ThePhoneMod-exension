@@ -1,6 +1,6 @@
 (() => {
   if (window.P) return;
-  const KEY = '%KEY%', main = window === window.top, P = window.P = {k: '%KEY%'};
+  const KEY = '%KEY%', FAR = %FAR%, main = window === window.top, P = window.P = {k: '%KEY%'};
   const say = (kind, what) => console.log('thephonemod:' + KEY + kind + '|' + (what === undefined ? '' : JSON.stringify(what).replace(/[^ -~]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))));
   const on = (t, f, how) => addEventListener(t, f, how || {capture: true, passive: true});
   const scroller = () => reader ? reader.box : document.scrollingElement || document.documentElement;
@@ -147,9 +147,14 @@
       if (n !== document.body && n !== document.documentElement && /auto|scroll/.test(c.overflowY) && n.scrollTop > 0) pull = false;
       if (n !== document.body && n !== document.documentElement && /auto|scroll/.test(c.overflowY) && n.scrollTop < n.scrollHeight - n.clientHeight - 1) push = false;
       if (c.touchAction === 'none' || c.touchAction === 'pan-x') pull = push = false;
+      if (FAR && c.touchAction === 'none') touch.own = 1;
     }
     if (pull && (scroller().scrollTop > 0 || /none|contain/.test(getComputedStyle(document.documentElement).overscrollBehaviorY + getComputedStyle(document.body || document.documentElement).overscrollBehaviorY))) pull = false;
-    say('touch', [pull ? 1 : 0, push ? 1 : 0]);
+    if (FAR) {
+      const t = e.touches[0];
+      touch.far = {x: t.clientX, y: t.clientY, at: Date.now()};
+    }
+    say('touch', [pull ? 1 : 0, push ? 1 : 0, FAR ? 1 : 0]);
     setTimeout(() => {
       if (e.defaultPrevented) {
         touch.own = 1;
@@ -163,6 +168,14 @@
       told();
     }
   }, {passive: true});
+  on('touchmove', e => {
+    const t = e.touches[0], f = touch.far;
+    if (f && Math.hypot(t.clientX - f.x, t.clientY - f.y) > 10) touch.far = null;
+  });
+  on('touchend', e => setTimeout(() => {
+    if (touch.far && !e.defaultPrevented && Date.now() - touch.far.at < 600) say('tap');
+    touch.far = null;
+  }));
   on('touchend', () => setTimeout(() => touch.on = 0, 40));
 
   let list = null;
@@ -417,8 +430,46 @@
     document.dispatchEvent(new CustomEvent('thephonemod-quiet', {detail: 0}));
   };
 
+  const f = P.f = [...crypto.getRandomValues(new Uint32Array(3))].map(n => n.toString(36)).join('');
+  document.addEventListener('thephonemod-window', e => {
+    const o = JSON.parse(e.detail);
+    say('window', {...o, f, from: location.origin, asked: !!(navigator.userActivation && navigator.userActivation.isActive)});
+  });
+  P.window = o => {
+    if (o.to === undefined || o.to === '*' || o.to === location.origin) document.dispatchEvent(new CustomEvent('thephonemod-window-news', {detail: JSON.stringify(o)}));
+  };
+
+  let bad = '';
+  const video = w => {
+    if (w !== bad) say('video', bad = w);
+  };
+  const reason = v => {
+    const m = v.error ? v.error.message : '', c = v.error ? v.error.code : 4;
+    const types = [...v.querySelectorAll('source')].map(s => s.type).filter(Boolean), src = v.currentSrc || v.src || (v.querySelector('source') || {}).src || '';
+    if (c === 2 || /^\d{3}:/.test(m)) return 'network';
+    if (c === 3) return 'picture';
+    if (types.length && types.every(t => !v.canPlayType(t)) || /NO_SUPPORTED_STREAMS|DETECTED_HLS/.test(m) || /\.(mp4|m4v|mov|m3u8|flv|avi)([?#]|$)/i.test(src)) return 'format';
+    return 'network';
+  };
+  on('error', e => {
+    const v = e.target && e.target.tagName === 'SOURCE' ? e.target.parentNode : e.target;
+    if (!v || v.tagName !== 'VIDEO') return;
+    setTimeout(() => {
+      if (v.isConnected && (v.error || v.networkState === 3) && v.getBoundingClientRect().width > 120) video(reason(v));
+    }, 400);
+  });
+  const blind = v => v.videoWidth === 0 && v.readyState > 0 && /\.(ogv|ogg|webm|mp4|m4v|mov)([?#]|$)/i.test(v.currentSrc) && v.getBoundingClientRect().width > 120;
+  for (const t of ['loadedmetadata', 'playing']) on(t, e => {
+    if (e.target.tagName === 'VIDEO') video(blind(e.target) ? 'format' : t === 'playing' || e.target.videoWidth ? '' : bad);
+  });
+  document.addEventListener('thephonemod-video', e => {
+    const v = [...document.querySelectorAll('video')];
+    if (!v.some(m => m.currentTime > 0 || m.readyState > 2)) video(e.detail === 'locked' ? 'locked' : 'format');
+  });
+
   document.addEventListener('thephonemod-share', e => typeof e.detail === 'string' && say('share', e.detail.slice(0, 4000)));
   document.addEventListener('thephonemod-mic', e => say('mic', e.detail | 0));
+  document.addEventListener('thephonemod-cam', e => say('cam', e.detail | 0));
 
   const words = n => (n.textContent || '').replace(/\s+/g, ' ').trim().length;
   let judged = null, judgedFor = '';

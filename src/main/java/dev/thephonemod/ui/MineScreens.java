@@ -164,7 +164,7 @@ abstract class MineScreens extends MusicScreens {
                 }
 
                 float dl = pl.download();
-                String what = pl.failed ? "Couldn't play this video" : (dl >= 0.0F && dl < 1.0F ? "Loading " + Math.round(dl * 100.0F) + "%" : "Loading...");
+                String what = pl.failed ? "Couldn't play this video" : (dl >= 0.0F && dl < 1.0F ? "Loading " + Math.round(dl * 100.0F) + "%" : pl.waiting() != null ? pl.waiting() : "Loading...");
                 if (!pl.failed && dl >= 0.0F) {
                     int r = 13;
                     int cx = this.sx + this.sw / 2;
@@ -546,7 +546,7 @@ abstract class MineScreens extends MusicScreens {
                 );
             }
 
-            int ph = Math.min(110, (this.sh - 32) * 45 / 100 - (this.sh < 280 ? 19 : 0)) - (this.editing.sound != null && !this.editing.sound.empty() ? 16 : 0);
+            int ph = Math.min(110, (this.sh - 32) * 45 / 100 - (this.sh < 200 ? 34 : this.sh < 280 ? 19 : 0)) - (this.editing.sound != null && !this.editing.sound.empty() ? 16 : 0);
             int pw = ph * this.editing.w / this.editing.h;
             int px = this.sx + (this.sw - pw) / 2;
             int py = top + 2;

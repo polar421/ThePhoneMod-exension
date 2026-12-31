@@ -10,7 +10,6 @@ import java.util.Map;
 public final class Twitch {
     private static final String SCOPES = "chat:read chat:edit user:read:follows";
     public static final TwitchRoom stream = new TwitchRoom(StreamChat::add);
-    public static final TwitchRoom watching = new TwitchRoom(null);
     static int myColor = 0xFFB9A3FF;
     public static String userCode = "";
     public static String verifyUrl = "";
@@ -179,10 +178,8 @@ public final class Twitch {
     }
 
     private static void rejoin() {
-        for (TwitchRoom r : new TwitchRoom[]{stream, watching}) {
-            if (r.state != State.OFF) {
-                r.connect(r.channel);
-            }
+        if (stream.state != State.OFF) {
+            stream.connect(stream.channel);
         }
     }
 
@@ -197,7 +194,6 @@ public final class Twitch {
     public static void tick() {
         pollSignIn();
         stream.tick();
-        watching.tick();
     }
 
     public static void onLine(String line, boolean anonymous) {

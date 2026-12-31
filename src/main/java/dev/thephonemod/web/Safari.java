@@ -5,6 +5,7 @@ import dev.thephonemod.Config;
 import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.call.AudioIO;
 import dev.thephonemod.media.Chromium;
+import dev.thephonemod.net.DiscordAccess;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -21,6 +22,8 @@ public final class Safari {
     private static Tab front;
     private static Tab openFront;
     private static Tab secretFront;
+    private static Tab discord;
+    private static Tab kept;
     private static boolean loaded;
     private static double wide = 393.0;
     private static double high = 700.0;
@@ -95,7 +98,7 @@ public final class Safari {
 
             for (Tab t : tabs) {
                 if (!t.secret) {
-                    if (t == front || t == openFront && front != null && front.secret) {
+                    if (t == front || t == openFront && front != null && (front.secret || front.discord)) {
                         v.front = v.tabs.size();
                     }
 
@@ -140,6 +143,52 @@ public final class Safari {
             return;
         }
 
+        if (inDiscord()) {
+            kept = t;
+            openFront = t;
+            ThePhoneMod.ui().leaveDiscord();
+            return;
+        }
+
+        bring(t);
+        tabsChanged();
+    }
+
+    public static boolean inDiscord() {
+        return front != null && front.discord;
+    }
+
+    public static void discord(boolean on) {
+        load();
+        if (on == inDiscord()) {
+            return;
+        }
+
+        if (on) {
+            if (discord == null) {
+                discord = new Tab(false, true);
+            }
+
+            if (DiscordAccess.given() && !Address.discord(discord.url)) {
+                discord.go("https://discord.com/app");
+            }
+
+            kept = front;
+            bring(discord);
+        } else {
+            bring(tabs.contains(kept) ? kept : tabs.get(0));
+        }
+    }
+
+    public static void endDiscord() {
+        discord(false);
+        if (discord != null) {
+            discord.close();
+            discord = null;
+        }
+    }
+
+    private static void bring(Tab t) {
         if (front != null) {
             front.seen = System.currentTimeMillis();
             front.snap();
@@ -152,7 +201,7 @@ public final class Safari {
         t.seen = System.currentTimeMillis();
         if (t.secret) {
             secretFront = t;
-        } else {
+        } else if (!t.discord) {
             openFront = t;
         }
 
@@ -160,8 +209,6 @@ public final class Safari {
             t.page.view(wide, high, sharp);
             t.page.shown(true);
         }
-
-        tabsChanged();
     }
 
     public static void secret(boolean on) {
@@ -235,6 +282,7 @@ public final class Safari {
 
         tabs.remove(t);
         t.close();
+        t.unlink();
         if (openFront == t) {
             openFront = null;
         }
@@ -338,7 +386,7 @@ public final class Safari {
         if (fresh && front.page != null) {
             front.page.view(wide, high, sharp);
             front.page.shown(true);
-            front.page.ask("P.again()", null);
+            front.page.everywhere("P.again()");
         }
 
         front.seen = now;
@@ -350,14 +398,20 @@ public final class Safari {
     }
 
     private static void wake(Tab t) {
-        if (t.page == null && !t.blank() && !t.crashed && Chromium.engine() != null) {
-            boolean desktop = WebStore.desktop(Address.host(t.url));
+        if (t.page == null && !t.blank() && !t.crashed && Chromium.engine() != null && (!t.discord || DiscordAccess.given())) {
+            boolean desktop = t.discord || WebStore.desktop(Address.host(t.url));
             double y = t.returnTo;
             t.page = new WebPage(
-                Chromium.engine(), Chromium.thread(), t, t.secret, wide, high, sharp, WebStore.zoom(Address.host(t.url)), desktop, !Config.lightMode
+                Chromium.engine(), Chromium.thread(), t, t.secret, wide, high, sharp, WebStore.zoom(Address.host(t.url)), desktop, !Config.lightMode, t.opened(), t.discord
             );
             t.began();
-            t.page.load(t.url);
+            if (t.form != null) {
+                t.page.post(t.url, t.form);
+                t.form = null;
+            } else {
+                t.page.load(t.url);
+            }
+
             t.returnTo = y;
             if (t != front) {
                 t.page.shown(false);
@@ -381,7 +435,10 @@ public final class Safari {
             showing = false;
             if (front.page != null) {
                 front.snap();
-                front.page.ask("P.pause()", null);
+                if (!front.calling()) {
+                    front.page.everywhere("P.pause()");
+                }
+
                 front.page.shown(false);
             }
 
@@ -402,7 +459,7 @@ public final class Safari {
             int over = running - RUNNING;
             if (rest || over > 0) {
                 List<Tab> l = new ArrayList<>(tabs);
-                l.removeIf(t -> t.page == null || !rest && (t == front || t.page.sound || t.micState == 2 || Downloads.hides(t) || !t.asks.isEmpty()));
+                l.removeIf(t -> t.page == null || !rest && (t == front || t.page.sound || t.micState == 2 || Downloads.hides(t) || t.linked() || !t.asks.isEmpty()));
                 l.sort((a, b) -> Long.compare(a.seen, b.seen));
 
                 for (int i = 0; i < l.size() && (rest || i < over); i++) {
@@ -410,6 +467,14 @@ public final class Safari {
                         l.get(i).sleep();
                     }
                 }
+            }
+        }
+
+        if (discord != null && discord.page != null) {
+            discord.follow();
+            boolean away = net.minecraft.client.Minecraft.getInstance().level == null;
+            if (away || !DiscordAccess.given() || front != discord && !discord.calling() && now - discord.seen > REST_MS) {
+                discord.sleep();
             }
         }
 
@@ -428,6 +493,10 @@ public final class Safari {
             after.run();
         });
         WebStore.forgetSince(since);
+        if (discord != null) {
+            discord.sleep();
+        }
+
         forgetClosed();
         SiteIcons.forgetAll();
         if (alsoTabs) {
@@ -439,7 +508,7 @@ public final class Safari {
             any.page.forgetEverything(then);
         } else if (Chromium.engine() != null) {
             Tab t = new Tab(false);
-            t.page = new WebPage(Chromium.engine(), Chromium.thread(), t, false, 50.0, 50.0, 1.0, 1.0, false, false);
+            t.page = new WebPage(Chromium.engine(), Chromium.thread(), t, false, 50.0, 50.0, 1.0, 1.0, false, false, null, false);
             t.page.load("about:blank");
             t.page.forgetEverything(() -> {
                 WebPage p = t.page;
@@ -465,6 +534,10 @@ public final class Safari {
             if (t.micState == 2 && t.micAllowed && t.page != null) {
                 return t;
             }
+        }
+
+        if (discord != null && discord.page != null && discord.micState == 2 && discord.micAllowed) {
+            return discord;
         }
 
         return null;

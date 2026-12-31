@@ -2,6 +2,7 @@ package dev.thephonemod.media;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.thephonemod.Perf;
+import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.ui.Gfx;
 import dev.thephonemod.video.codec.VideoKit;
@@ -29,6 +30,7 @@ public final class Images {
     public static final long MAX_PIXELS = 40000000L;
     public static final int VIDEO_FRAME_SIDE = 1280;
     public static final int EMOJI_SIDE = 128;
+    private static long frame;
 
     private Images() {
     }
@@ -168,8 +170,14 @@ public final class Images {
         }
     }
 
+    // a texture that is already on its way to the screen must not change its size any more
+    public static void nextFrame() {
+        frame++;
+    }
+
     public static final class LiveTexture {
         public final Object id;
+        private long preparedAt;
         private Object texture;
         private volatile LiveTexture.Frame pending;
         private Raw raw;
@@ -294,6 +302,21 @@ public final class Images {
         }
 
         public boolean prepare() {
+            if (this.preparedAt == frame && this.texture != null) {
+                return true;
+            }
+
+            this.preparedAt = frame;
+            try {
+                return this.load();
+            } catch (RuntimeException | OutOfMemoryError e) {
+                ThePhoneMod.LOG.warn("The Phone Mod: no room for a picture", e);
+                this.release();
+                return false;
+            }
+        }
+
+        private boolean load() {
             LiveTexture.Frame img = this.pending;
             if (img != null) {
                 this.pending = null;

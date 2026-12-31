@@ -311,7 +311,9 @@ public final class CallManager {
     }
 
     public void onIncoming(long id, UUID from, String name, boolean withVideo, UUID grp) {
-        if (ThePhoneMod.data.blocked.containsKey(from)) {
+        PhoneData.Contact who = ThePhoneMod.data.contacts.get(from);
+        boolean stranger = grp == null && !Config.anyoneCalls && (who == null || !who.addedByMe());
+        if (stranger || ThePhoneMod.data.blocked.containsKey(from)) {
             ThePhoneMod.relay.send((byte)6, Proto.w().l(id).done());
         } else {
             PhoneData.Group g = grp == null ? null : ThePhoneMod.data.groups.get(grp);

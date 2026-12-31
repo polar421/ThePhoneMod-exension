@@ -28,7 +28,11 @@ abstract class GameScreens extends StackerScreens {
         "Sketch",
         "Purrzle",
         "Keybeat",
-        "Tower Tussle"
+        "Tower Tussle",
+        "Pool",
+        "Jaywalker",
+        "Blackjack",
+        "Poker"
     };
     private static final PhoneUiBase.App[] GAME_APPS = new PhoneUiBase.App[]{
         PhoneUiBase.App.BLOCKS,
@@ -45,7 +49,11 @@ abstract class GameScreens extends StackerScreens {
         PhoneUiBase.App.SKETCH,
         PhoneUiBase.App.PURRZLE,
         PhoneUiBase.App.RHYTHM,
-        PhoneUiBase.App.CARDS
+        PhoneUiBase.App.CARDS,
+        PhoneUiBase.App.POOL,
+        PhoneUiBase.App.JAYWALK,
+        PhoneUiBase.App.BLACKJACK,
+        PhoneUiBase.App.POKER
     };
     static final int[] GAME_COLORS = new int[]{
         0xFFAF52DE,
@@ -62,7 +70,11 @@ abstract class GameScreens extends StackerScreens {
         0xFF00A86B,
         0xFFE0913A,
         0xFF7B4FE0,
-        0xFF2E7DA8
+        0xFF2E7DA8,
+        0xFF0E7C86,
+        0xFF5B9A3C,
+        0xFF24262E,
+        0xFFB3261E
     };
     float iconFade = 1.0F;
 
@@ -83,6 +95,10 @@ abstract class GameScreens extends StackerScreens {
             case 12 -> Icons.CAT;
             case 13 -> Icons.KEYS4;
             case 14 -> Icons.CARDS;
+            case 15 -> Icons.POOL;
+            case 16 -> Icons.ROAD;
+            case 17 -> Icons.JACK;
+            case 18 -> Icons.SPADE;
         };
     }
 
@@ -166,7 +182,11 @@ abstract class GameScreens extends StackerScreens {
             {"Gems dug", Digger.format(Digger.total)},
             {"Beat Hop levels", Config.hopDone() + "/" + BeatHop.LEVELS.size()},
             {"Sweeper best (easy)", sweeperTime(Config.sweeperEasy)},
-            {"Tower Tussle wins", String.valueOf(Config.gameInt("cards.wins", 0))}
+            {"Tower Tussle wins", String.valueOf(Config.gameInt("cards.wins", 0))},
+            {"Pool wins", String.valueOf(Config.gameInt("pool.wins", 0))},
+            {"Jaywalker", String.valueOf(Config.gameInt("cross", 0))},
+            {"Most Blackjack chips", String.valueOf(Config.gameInt("blackjack", 0))},
+            {"Poker wins", String.valueOf(Config.gameInt("poker.wins", 0))}
         };
 
         for (String[] b : bests) {

@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.net.http.HttpClient.Redirect;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpRequest.Builder;
@@ -60,11 +61,19 @@ public final class Web {
                 r = new Reply(0, "No connection");
             } else {
                 byte[] b = res.body();
-                r = new Reply(res.statusCode(), new String(b, 0, Math.min(b.length, 2097152), StandardCharsets.UTF_8));
+                r = new Reply(res.statusCode(), new String(b, 0, Math.min(b.length, 2097152), StandardCharsets.UTF_8), waitFor(res));
             }
 
             Minecraft.getInstance().execute(() -> done.accept(r));
         });
+    }
+
+    private static int waitFor(HttpResponse<?> res) {
+        try {
+            return Integer.parseInt(res.headers().firstValue("Retry-After").orElse("0"));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     public static void bytes(String url, int max, Consumer<byte[]> done) {
@@ -116,7 +125,11 @@ public final class Web {
         return e != null && e.isJsonArray() ? e.getAsJsonArray() : new JsonArray();
     }
 
-    public record Reply(int status, String body) {
+    public record Reply(int status, String body, int pause) {
+        public Reply(int status, String body) {
+            this(status, body, 0);
+        }
+
         public boolean ok() {
             return this.status >= 200 && this.status < 300;
         }

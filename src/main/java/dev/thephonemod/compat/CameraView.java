@@ -22,7 +22,7 @@ public final class CameraView {
         if (view == null) {
             view = Gpu.target("thephonemod camera view", w, h);
             TEXTURE.use(view);
-            Minecraft.getInstance().getTextureManager().register(ID, TEXTURE);
+            Shims.show(ID, TEXTURE);
         } else if (view.width != w || view.height != h) {
             Gpu.resize(view, w, h);
             TEXTURE.use(view);
@@ -35,7 +35,12 @@ public final class CameraView {
         if (big == null) {
             big = Gpu.target("thephonemod camera", w, h);
         } else if (big.width != w || big.height != h) {
-            Gpu.resize(big, w, h);
+            try {
+                Gpu.resize(big, w, h);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                big = null;
+                throw e;
+            }
         }
 
         Gpu.swap(Compat.mainTarget(), big);
@@ -51,10 +56,23 @@ public final class CameraView {
         }
     }
 
-    public static void rest() {
-        if (big != null && !swapped) {
+    public static boolean rest() {
+        if (swapped || big == null && view == null) {
+            return false;
+        }
+
+        if (big != null) {
             big.destroyBuffers();
             big = null;
         }
+
+        boolean had = view != null;
+        if (had) {
+            Minecraft.getInstance().getTextureManager().release(ID);
+            view.destroyBuffers();
+            view = null;
+        }
+
+        return had;
     }
 }

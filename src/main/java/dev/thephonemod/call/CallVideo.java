@@ -4,6 +4,7 @@ import dev.thephonemod.Config;
 import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.media.CameraFeed;
 import dev.thephonemod.media.Images;
+import dev.thephonemod.media.Room;
 import dev.thephonemod.proto.Proto;
 import dev.thephonemod.video.codec.HdVideo;
 import dev.thephonemod.video.codec.VideoKit;
@@ -60,6 +61,7 @@ public final class CallVideo {
         broken = false;
         lastHello = 0L;
         HdVideo.prepare();
+        HdVideo.inCall(true);
     }
 
     static void end() {
@@ -68,6 +70,7 @@ public final class CallVideo {
         }
 
         CameraFeed.call.execute(CallVideo::closeEncoder);
+        HdVideo.inCall(false);
     }
 
     static void left(UUID id) {
@@ -132,7 +135,7 @@ public final class CallVideo {
             q = Config.VideoQuality.values()[q.ordinal() - 1];
         }
 
-        return VideoPace.hdSize(q);
+        return Room.fit(VideoPace.hdSize(q));
     }
 
     public static int fps() {
@@ -150,7 +153,7 @@ public final class CallVideo {
 
         try {
             Config.VideoQuality q = wide ? Config.VideoQuality.ULTRA : size();
-            q = wide && VideoPace.hdSize(q).ordinal() < q.ordinal() ? VideoPace.hdSize(q) : q;
+            q = wide ? Room.fit(VideoPace.hdSize(q)) : q;
             int tw = wide ? q.hdHeight : q.hdWidth;
             int th = wide ? q.hdWidth : q.hdHeight;
             if (h < th * 0.8F) {
@@ -200,7 +203,7 @@ public final class CallVideo {
             if (!ThePhoneMod.relay.sendHd(Proto.w().l(call).b(out).done())) {
                 wantKey = true;
             }
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
             broken = true;
             closeEncoder();
             ThePhoneMod.LOG.warn("The Phone Mod: HD video stopped, going on with the simple video", e);

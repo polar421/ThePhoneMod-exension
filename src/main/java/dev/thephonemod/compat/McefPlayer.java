@@ -7,7 +7,6 @@ import net.dimaskama.mcef.api.MCEFApi.Initialization;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import org.cef.browser.CefBrowser;
 import org.cef.network.CefRequest;
@@ -17,7 +16,7 @@ final class McefPlayer implements WebView.Backend {
     private final Identifier id;
     private MCEFBrowser browser;
     private boolean registered;
-    private final AbstractTexture texture = new McefTexture(() -> this.browser);
+    private final McefTexture texture = new McefTexture(() -> this.browser);
     private String pendingUrl;
     private String pendingReferrer;
     private long createdAt;
@@ -58,7 +57,7 @@ final class McefPlayer implements WebView.Backend {
             this.browser = MCEFApi.getInstance().createBrowser(url, false);
             this.browser.resize(wid, height);
             if (!this.registered) {
-                Minecraft.getInstance().getTextureManager().register(this.id, this.texture);
+                Shims.show(this.id, this.texture);
                 this.registered = true;
             }
         }

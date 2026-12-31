@@ -69,7 +69,7 @@ public final class PhoneScreenTexture {
         if (target == null) {
             target = Gpu.target("thephonemod phone screen", fw, fh);
             TEXTURE.use(target);
-            mc.getTextureManager().register(ID, TEXTURE);
+            Shims.show(ID, TEXTURE);
             canvas = new Gpu.Canvas();
             RenderQuirks.phoneScreenRecreated();
         } else if (target.width != fw || target.height != fh) {

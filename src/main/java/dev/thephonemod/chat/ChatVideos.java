@@ -4,6 +4,7 @@ import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.media.Images;
 import dev.thephonemod.media.Photos;
+import dev.thephonemod.net.Mine;
 import dev.thephonemod.video.Clip;
 import dev.thephonemod.video.Mp4;
 import dev.thephonemod.video.Sound;
@@ -29,9 +30,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
 import net.minecraft.client.Minecraft;
 
 public final class ChatVideos {
+    private static final long MINE_BITS = 8_000_000L;
     private static final DateTimeFormatter NAME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss");
     private static final ExecutorService work = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "The Phone Mod chat video");
@@ -130,11 +133,17 @@ public final class ChatVideos {
                 VideoKit kit = HdVideo.kit();
                 Files.createDirectories(videosDir());
                 whole = videosDir().resolve("saving.tmp");
-                boolean same = edit.start() == 0 && edit.end() >= clip.frames.size() && edit.speed() == 1.0F && !edit.reverse()
+                boolean same = upright(kit, clip.hd) && edit.start() == 0 && edit.end() >= clip.frames.size() && edit.speed() == 1.0F && !edit.reverse()
                     && edit.filter() == Clip.Filter.NONE && edit.caption().isBlank();
                 if (!same) {
                     pictures = videosDir().resolve("editing.tmp");
-                    redraw(kit, clip, edit, pictures, prog);
+                    redraw(kit, clip, edit, pictures, 0, 0L, pc -> {
+                        if (prog != null) {
+                            Minecraft.getInstance().execute(() -> prog.accept(pc));
+                        }
+
+                        return true;
+                    });
                 }
 
                 kit.addSound(same ? clip.hd : pictures, pcm, whole);
@@ -163,29 +172,76 @@ public final class ChatVideos {
         }
     }
 
-    private static void redraw(VideoKit kit, Clip clip, Clip.Edit e, Path to, IntConsumer prog) throws IOException {
+    public static void saveFilm(Path film, short[] pcm, Consumer<Path> done, Consumer<String> failed) {
+        exports.execute(() -> {
+            Path whole = videosDir().resolve("saving.tmp");
+            try {
+                Files.createDirectories(videosDir());
+                HdVideo.kit().addSound(film, pcm, whole);
+                Path f = freeName();
+                Files.move(whole, f);
+                Photos.refresh();
+                lastSaved = f;
+                Minecraft.getInstance().execute(() -> done.accept(f));
+            } catch (Throwable e) {
+                ThePhoneMod.LOG.warn("The Phone Mod: couldn't save a Mine video", e);
+                Minecraft.getInstance().execute(() -> failed.accept("Couldn't save the video"));
+            } finally {
+                forget(whole);
+            }
+        });
+    }
+
+    public static Redrawn forMine(Clip clip, Clip.Edit e, Path to, long bits, IntPredicate prog) throws IOException {
+        return redraw(HdVideo.kit(), clip, e, to, Mine.HD_H, bits, prog);
+    }
+
+    private static boolean upright(VideoKit kit, Path film) throws IOException {
+        try (VideoKit.Film f = kit.open(film)) {
+            return Math.abs(f.width() * 16 - f.height() * 9) < 64;
+        }
+    }
+
+    // most: the tallest it may be, room: the bits it may use each second, 0 for no limit
+    private static Redrawn redraw(VideoKit kit, Clip clip, Clip.Edit e, Path to, int most, long room, IntPredicate prog) throws IOException {
         try (VideoKit.Film film = kit.open(clip.hd)) {
-            int w = film.width();
-            int h = film.height();
+            boolean wide = film.width() * 16L > film.height() * 9L;
+            int h = wide ? film.height() : film.width() * 16 / 9;
+            if (most > 0) {
+                h = Math.min(h, most);
+            }
+
+            h &= ~1;
+            int w = Math.round(h * 9 / 16.0F) & ~1;
+            int fw = wide ? Math.max(w, Math.round((float)film.width() * h / film.height()) & ~1) : w;
+            int fh = wide ? h : Math.max(h, Math.round((float)film.height() * w / film.width()) & ~1);
+            boolean cut = fw > w || fh > h;
             int fps = film.fps();
+            if (room > 0L && fps > 30 && room < w * (long)h * fps / 18L) {
+                fps = Math.max(24, fps / 2);
+            }
+
             double from = (double)e.start() / clip.fps;
             double secs = (double)(Math.min(e.end(), clip.frames.size()) - e.start()) / clip.fps / e.speed();
-            int n = (int)Math.max(1L, Math.round(secs * fps));
-            boolean plain = e.filter() == Clip.Filter.NONE && e.caption().isBlank();
+            int n = (int)Math.max(1L, Math.min((most > 0 ? 60L : Integer.MAX_VALUE) * fps, Math.round(secs * fps)));
+            boolean plain = !cut && e.filter() == Clip.Filter.NONE && e.caption().isBlank();
             int[] words = e.caption().isBlank() ? null : Clip.captionLayer(e.caption(), w, h).getRGB(0, 0, w, h, null, 0, w);
-            ByteBuffer px = VideoKit.room(w, h);
+            ByteBuffer px = VideoKit.room(fw, fh);
             int[] in = plain ? null : new int[w * h];
             int[] out = plain ? null : new int[w * h];
             long bits = Math.min(60_000_000L, (long)w * h * fps / 5L);
+            if (room > 0L) {
+                bits = Math.min(bits, Math.min(room, MINE_BITS * w * h / (Mine.HD_W * Mine.HD_H) * (fps > 30 ? 3 : 2) / 2L));
+            }
 
             try (VideoKit.Movie m = kit.movie(to, w, h, fps, bits)) {
                 for (int i = 0; i < n; i++) {
                     int k = e.reverse() ? n - 1 - i : i;
-                    film.read((int)((from + (double)k / fps * e.speed()) * fps), px, w, h);
+                    film.read((int)((from + (double)k / fps * e.speed()) * film.fps()), px, fw, fh);
                     if (plain) {
                         m.add(px, w, h, false, i);
                     } else {
-                        Clip.argb(px, w, 0, 0, in, w, h);
+                        Clip.argb(px, fw, (fw - w) / 2, (fh - h) / 2, in, w, h);
                         Clip.filterInto(in, out, e.filter());
                         if (words != null) {
                             Clip.blend(out, words);
@@ -194,15 +250,19 @@ public final class ChatVideos {
                         m.add(out, i);
                     }
 
-                    if (prog != null && i % 10 == 0) {
-                        int pc = i * 100 / n;
-                        Minecraft.getInstance().execute(() -> prog.accept(pc));
+                    if (i % 10 == 0 && !prog.test(i * 100 / n)) {
+                        throw new Mp4.Cancelled();
                     }
                 }
 
                 m.finish();
             }
+
+            return new Redrawn(w, h, fps, n, bits);
         }
+    }
+
+    public record Redrawn(int w, int h, int fps, int frames, long bits) {
     }
 
     public static void saveChatVideo(String rel, Consumer<Path> done, Consumer<String> failed) {

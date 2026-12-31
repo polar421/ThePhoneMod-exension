@@ -12,20 +12,33 @@ import dev.thephonemod.media.Capture;
 import dev.thephonemod.proto.Proto;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.world.entity.player.Player;
 
 public final class PhoneLooks {
     private static final Map<UUID, Look> others = new ConcurrentHashMap<>();
     private static byte[] sentWorld;
+    private static byte[] knownWorld;
     private static byte[] sentLook;
     private static boolean sentAny;
     private static long lastSend;
+    private static long lastRepeat;
+    private static final byte SEES = -24;
+    private static final double SEEN_FROM = 80.0;
+    private static final Map<UUID, UUID> accounts = new ConcurrentHashMap<>();
+    private static Map<Long, UUID> tokens = Map.of();
+    private static long lastSees;
 
     private PhoneLooks() {
     }
@@ -35,7 +48,7 @@ public final class PhoneLooks {
         if (mc.level == null || mc.player == null || !Config.showPhoneToOthers) {
             return false;
         } else {
-            return Compat.phoneOpen() ? true : HandPhone.out && !HandPhone.away && HandPhone.holdable() && HandPhone.canHoldOut();
+            return Compat.phoneOpen() || HandPhone.inHand();
         }
     }
 
@@ -65,7 +78,9 @@ public final class PhoneLooks {
 
             return myPhoneOut() ? mine() : null;
         } else {
-            return others.get(player);
+            Look l = others.get(player);
+            UUID account = l == null ? accounts.get(player) : null;
+            return account == null ? l : others.get(account);
         }
     }
 
@@ -74,6 +89,18 @@ public final class PhoneLooks {
             sentAny = false;
         } else {
             long now = System.currentTimeMillis();
+            if (sentAny && now - lastRepeat > 30000L) {
+                lastRepeat = now;
+                sentWorld = null;
+                sentLook = null;
+                tokens = Map.of();
+            }
+
+            if (sentAny && now - lastSees >= 1000L) {
+                lastSees = now;
+                sees();
+            }
+
             if (now - lastSend >= 400L) {
                 byte[] look = myPhoneOut() ? encode(mine()) : new byte[0];
                 byte[] world = worldKey();
@@ -84,9 +111,13 @@ public final class PhoneLooks {
                         lastSend = now;
                     }
                 } else {
-                    if (!Arrays.equals(world, sentWorld)) {
+                    if (!Arrays.equals(world, knownWorld)) {
                         others.clear();
+                        accounts.clear();
+                        tokens = Map.of();
                     }
+
+                    knownWorld = world;
 
                     if (world.length > 0 && look.length > 0 && !Arrays.equals(look, sentLook)) {
                         ThePhoneMod.relay.send((byte)-13, Proto.w().b(look).done());
@@ -105,9 +136,56 @@ public final class PhoneLooks {
     public static void onRelayReady() {
         sentAny = false;
         sentWorld = null;
+        knownWorld = null;
         sentLook = null;
         others.clear();
+        accounts.clear();
+        tokens = Map.of();
         NearbyScreens.onRelayReady();
+    }
+
+    // Two phones that can see each other send the same number, whatever address or name they joined with.
+    // The relay can't tell from it who else is there.
+    private static void sees() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null || !ThePhoneMod.relay.modern) {
+            return;
+        }
+
+        List<Player> near = new ArrayList<>();
+        for (Player p : mc.level.players()) {
+            if (p != mc.player && p.distanceToSqr(mc.player) < SEEN_FROM * SEEN_FROM) {
+                near.add(p);
+            }
+        }
+
+        near.sort(Comparator.comparingDouble(p -> p.distanceToSqr(mc.player)));
+        Map<Long, UUID> now = new HashMap<>();
+        for (Player p : near.subList(0, Math.min(40, near.size()))) {
+            now.put(token(mc.player.getUUID(), p.getUUID()), p.getUUID());
+        }
+
+        if (!now.equals(tokens)) {
+            tokens = now;
+            Proto.Writer w = Proto.w().i(now.size());
+            now.keySet().forEach(w::l);
+            ThePhoneMod.relay.send(SEES, w.done());
+        }
+    }
+
+    private static long token(UUID a, UUID b) {
+        String both = a.compareTo(b) < 0 ? a + "|" + b : b + "|" + a;
+        return ByteBuffer.wrap(Proto.Secure.sha256(("phone-near|" + both).getBytes(StandardCharsets.UTF_8))).getLong();
+    }
+
+    public static void onNear(Proto.Reader r) throws IOException {
+        for (int n = Math.min(40, r.i()); n > 0; n--) {
+            UUID seen = tokens.get(r.l());
+            UUID account = r.u();
+            if (seen != null && !seen.equals(account)) {
+                accounts.put(seen, account);
+            }
+        }
     }
 
     static byte[] worldKey() {

@@ -25,6 +25,17 @@ public abstract class Stage {
 
         void back();
 
+        // phone coins, the ones cases cost
+        int coins();
+
+        int winnable();
+
+        void stake(int coins);
+
+        void payOut(int staked, int back);
+
+        boolean buyIn(String game, int coins);
+
         Skin skin();
     }
 
@@ -143,7 +154,7 @@ public abstract class Stage {
         c.textMid(record ? "New best!" : below, mid, 121, 7, record ? Ui.GREEN : Ui.GREY);
         c.textMid(line, mid, 137, c.textWidth(line, 7) < W - 8 ? 7 : 4.67F, 0xFFFFFFFF);
         if (coins > 0) {
-            String s = "+" + coins + " coins";
+            String s = "+" + coins + (coins == 1 ? " coin" : " coins");
             float w = c.textWidth(s, 7) + 13, x = mid - w / 2;
             c.pic(Mc.item("gold_nugget"), x - 2, 147, 12, 12);
             c.text(s, x + 12, 150, 7, Ui.GOLD);

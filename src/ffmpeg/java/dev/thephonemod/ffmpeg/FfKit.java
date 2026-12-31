@@ -23,16 +23,16 @@ public final class FfKit implements VideoKit {
     private static final String SOFTWARE = "libopenh264";
     private final String best;
 
-    public FfKit() throws IOException {
+    public FfKit(boolean careful) throws IOException {
         av_log_set_level(AV_LOG_FATAL);
-        this.best = pick();
+        this.best = pick(careful);
     }
 
-    private static String pick() throws IOException {
+    private static String pick(boolean careful) throws IOException {
         String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
         String[] tries = os.contains("win") ? new String[]{"h264_nvenc", "h264_amf", "h264_mf"} : os.contains("mac") ? new String[]{"h264_videotoolbox"} : new String[]{"h264_nvenc"};
         for (String name : tries) {
-            if (works(name)) {
+            if (!careful && works(name)) {
                 return name;
             }
         }

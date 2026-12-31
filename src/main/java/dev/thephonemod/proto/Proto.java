@@ -282,6 +282,7 @@ public final class Proto {
     public static final int MAX_LINK = 80;
     public static final int MAX_FOLLOWS = 1000;
     public static final int MAX_ADMIN_COMMAND = 300;
+    public static final byte ANYONE_CALLS = -26;
     public static final int MAX_ADMIN_LINES = 200;
     public static final List<String> RHYTHM_SONGS = List.of("sunrise", "lanterns", "redstone", "caves", "islands", "nether", "midnight", "overclock");
     public static final int RHYTHM_TOP = 50;

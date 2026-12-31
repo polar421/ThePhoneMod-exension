@@ -4,7 +4,6 @@ import dev.thephonemod.media.RenderQuirks;
 import dev.thephonemod.ui.Gfx;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
@@ -54,7 +53,7 @@ final class GfxImpl implements Gfx {
         this.g.pose().pushMatrix();
         this.g.pose().translate(x, y);
         this.g.pose().scale((float)w / rw, (float)h / rh);
-        this.g.blit(RenderPipelines.GUI_TEXTURED, tex, 0, 0, u, v, rw, rh, texW, texH);
+        this.g.blit(Gpu.textured(), tex, 0, 0, u, v, rw, rh, texW, texH);
         this.g.pose().popMatrix();
     }
 
@@ -73,7 +72,7 @@ final class GfxImpl implements Gfx {
         this.g.pose().pushMatrix();
         this.g.pose().translate(x, y);
         this.g.pose().scale(w / rw, h / rh);
-        this.g.blit(RenderPipelines.GUI_TEXTURED, (Identifier)texId, 0, 0, u, v, rw, rh, rw, rh, texW, texH, argb);
+        this.g.blit(Gpu.textured(), (Identifier)texId, 0, 0, u, v, rw, rh, rw, rh, texW, texH, argb);
         this.g.pose().popMatrix();
     }
 

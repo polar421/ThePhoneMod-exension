@@ -49,7 +49,8 @@ public final class Announcer {
 
     public static final List<Pack> PACKS = List.of(
         new Pack("patrick", "PatrickTheLol", 3, 3, 4, 1, 0, 0),
-        new Pack("reking", "reking", 3, 3, 3, 4, 1, 1)
+        new Pack("reking", "reking", 3, 3, 3, 4, 1, 1),
+        new Pack("kreekcraft", "KreekCraft", 2, 2, 2, 2, 2, 2)
     );
     private static final int RATE = 48000;
     private static final long RING_GAP = 1200L;

@@ -10,7 +10,7 @@ import dev.thephonemod.media.WebView;
 import dev.thephonemod.music.Music;
 import dev.thephonemod.music.MusicLibrary;
 import dev.thephonemod.music.Spotify;
-import dev.thephonemod.net.BlockCast;
+import dev.thephonemod.net.Videos;
 import dev.thephonemod.net.Google;
 import dev.thephonemod.net.YouTube;
 import java.io.InputStream;
@@ -220,7 +220,7 @@ abstract class MusicScreens extends MitchScreens {
     }
 
     void spotifyThumb(Gfx g, String url, int x, int y, int w, int h) {
-        Images.LiveTexture t = BlockCast.thumb(url);
+        Images.LiveTexture t = Videos.thumb(url);
         if (t != null && t.prepare()) {
             CallScreens.fit(g, t, x, y, w, h);
         } else {
@@ -1248,7 +1248,9 @@ abstract class MusicScreens extends MitchScreens {
         } else {
             this.button(g, x + w - 38, y0 + 1, 38, 11, "Account", 0xFF2C2C33, 0xFF9A9AA4, this::openAccounts);
             String dev = Spotify.device.isEmpty() ? "No Spotify app playing right now" : "Playing on " + Spotify.device;
-            g.textScaled(this.ellipsize(dev, (int)(w / 0.6F)), x, y, 0.6F, 0xFF9A9AA4);
+            g.textScaled(this.ellipsize(dev, (int)((w - 26) / 0.6F)), x, y, 0.6F, 0xFF9A9AA4);
+            g.textScaled("Change", x + w - this.font().width("Change") * 0.6F, y, 0.6F, 0xFF1DB954);
+            this.hit(x, y - 2, x + w, y + 8, this::spotifyDevices);
             y += 10;
             if (!Spotify.canEdit()) {
                 for (String l : this.wrapMax("Sign in to Spotify again (Account) so Like and Add to playlist work.", (int)(w / 0.6F), 2)) {
@@ -1260,7 +1262,7 @@ abstract class MusicScreens extends MitchScreens {
             }
 
             if (!Spotify.error.isEmpty()) {
-                for (String l : this.wrapMax(Spotify.error, (int)(w / 0.6F), 3)) {
+                for (String l : this.wrapMax(Spotify.error, (int)(w / 0.6F), 5)) {
                     g.textScaled(l, x, y, 0.6F, 0xFFFF8A80);
                     y += 7;
                 }
@@ -1365,6 +1367,22 @@ abstract class MusicScreens extends MitchScreens {
 
             rows.add(note("Search for songs, albums, artists or playlists; they play on your Spotify app. Library has your playlists."));
         }
+    }
+
+    private void spotifyDevices() {
+        Spotify.devices((all, bad) -> {
+            if (bad != null) {
+                this.toast(bad);
+                return;
+            }
+
+            List<PhoneUiBase.PopItem> itms = new ArrayList<>();
+            for (Spotify.Device d : all) {
+                itms.add(new PhoneUiBase.PopItem(d.name(), d.active() ? 0xFF1DB954 : -1, () -> Spotify.playOn(d)));
+            }
+
+            this.openPopup("Play on", itms);
+        });
     }
 
     private void spotifyMenu(Spotify.Item it, Spotify.Item context, MusicLibrary.Playlist in, int idx) {
@@ -1886,9 +1904,7 @@ abstract class MusicScreens extends MitchScreens {
         this.shareInMessage(Rich.shareText('m', t.id(), t.title(), t.artist()), t.title());
     }
 
-    void openVideo(BlockCast.Video v) {
-        this.watch(v);
-    }
+    abstract void openVideo(Videos.Video v);
 
     @Override
     void openShared(Rich.Shared s) {
@@ -1912,9 +1928,9 @@ abstract class MusicScreens extends MitchScreens {
                 }
                 break;
             case 'v':
-                BlockCast.Video shared = new BlockCast.Video(s.id(), s.title(), s.subtitle(), "", "", s.thumb(), -1L, "", "");
-                if (BlockCast.isTwitch(s.id())) {
-                    this.watch(shared);
+                Videos.Video shared = new Videos.Video(s.id(), s.title(), s.subtitle(), "", "", s.thumb(), -1L, "", "");
+                if (Videos.isTwitch(s.id())) {
+                    Compat.openUrl(Videos.watchUrl(s.id()));
                 } else {
                     this.openVideo(shared);
                 }

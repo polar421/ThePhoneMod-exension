@@ -1,7 +1,8 @@
 package dev.thephonemod.mixin;
 
-import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.media.Capture;
+import dev.thephonemod.media.Images;
+import dev.thephonemod.media.Room;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -36,6 +37,10 @@ public abstract class SelfiePassMixin {
 
     @Inject(method = "render", at = @At("HEAD"))
     private void thephonemod$selfiePass(DeltaTracker deltaTracker, boolean renderLevel, CallbackInfo ci) {
+        if (!Capture.selfiePass) {
+            Images.nextFrame();
+        }
+
         if (renderLevel && !this.minecraft.noRender && this.minecraft.isGameLoadFinished() && this.minecraft.level != null && Capture.wantSelfieFrame()) {
             Capture.beginSelfiePass();
 
@@ -44,8 +49,8 @@ public abstract class SelfiePassMixin {
                 this.thephonemod$place(deltaTracker);
                 this.renderLevel(deltaTracker);
                 Capture.onSelfieRendered();
-            } catch (RuntimeException e) {
-                ThePhoneMod.LOG.warn("The Phone Mod: a camera picture failed", e);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                Room.failed(e);
             } finally {
                 Capture.endSelfiePass();
             }

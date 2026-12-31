@@ -27,12 +27,11 @@ public final class Mob {
     private static final Map<String, Mob> ALL = new HashMap<>();
     private final Part root;
     private final Map<String, Part> parts = new HashMap<>();
-    private final float tw, th;
+    private final float tw;
 
-    private Mob(Part root, float tw, float th) {
+    private Mob(Part root, float tw) {
         this.root = root;
         this.tw = tw;
-        this.th = th;
     }
 
     static {
@@ -42,7 +41,7 @@ public final class Mob {
             String[] cut = line.split(" \\| "), w = cut[0].trim().split(" ");
             if (w[0].equals("@")) {
                 Part r = new Part("", new float[6]);
-                ALL.put(w[1], mob = new Mob(r, Float.parseFloat(w[2]), Float.parseFloat(w[3])));
+                ALL.put(w[1], mob = new Mob(r, Float.parseFloat(w[2])));
                 path[0] = r;
                 continue;
             }
@@ -93,6 +92,8 @@ public final class Mob {
     // the boxes are measured with y pointing down, as the game stores them, so heights and two of the turns are flipped
     private void draw(Scene3D s, Part p, Scene3D.Tex t, float light, int mode, Scene3D.Tex held) {
         if (p.hide) return;
+        // some pictures got taller in newer versions
+        float th = this.tw * t.h() / t.w();
         s.push().move(p.x + p.dx, -p.y - p.dy, p.z + p.dz).turn(2, -p.rz - p.az).turn(1, p.ry + p.ay).turn(0, -p.rx - p.ax);
         if (p.size != 1) s.scale(p.size);
         for (float[] b : p.boxes) {
@@ -102,16 +103,16 @@ public final class Mob {
             int f = m ? -1 : 1;
             float fw = m ? w : 0, fd = m ? d : 0;
             if (h != 0 && d != 0) {
-                s.skin(t, this.tw, this.th, light, mode, m ? Scene3D.EAST : Scene3D.WEST, x0, y0, z0, x1, y1, z1, u + fd, v + d, d * f, h);
-                if (w != 0) s.skin(t, this.tw, this.th, light, mode, m ? Scene3D.WEST : Scene3D.EAST, x0, y0, z0, x1, y1, z1, u + d + w + fd, v + d, d * f, h);
+                s.skin(t, this.tw, th, light, mode, m ? Scene3D.EAST : Scene3D.WEST, x0, y0, z0, x1, y1, z1, u + fd, v + d, d * f, h);
+                if (w != 0) s.skin(t, this.tw, th, light, mode, m ? Scene3D.WEST : Scene3D.EAST, x0, y0, z0, x1, y1, z1, u + d + w + fd, v + d, d * f, h);
             }
             if (w != 0 && h != 0) {
-                s.skin(t, this.tw, this.th, light, mode, Scene3D.FRONT, x0, y0, z0, x1, y1, z1, u + d + fw, v + d, w * f, h);
-                if (d != 0) s.skin(t, this.tw, this.th, light, mode, Scene3D.BACK, x0, y0, z0, x1, y1, z1, u + 2 * d + w + fw, v + d, w * f, h);
+                s.skin(t, this.tw, th, light, mode, Scene3D.FRONT, x0, y0, z0, x1, y1, z1, u + d + fw, v + d, w * f, h);
+                if (d != 0) s.skin(t, this.tw, th, light, mode, Scene3D.BACK, x0, y0, z0, x1, y1, z1, u + 2 * d + w + fw, v + d, w * f, h);
             }
             if (w != 0 && d != 0) {
-                s.skin(t, this.tw, this.th, light, mode, Scene3D.TOP, x0, y0, z0, x1, y1, z1, u + d + fw, v, w * f, d);
-                if (h != 0) s.skin(t, this.tw, this.th, light, mode, Scene3D.BOTTOM, x0, y0, z0, x1, y1, z1, u + d + w + fw, v + d, w * f, -d);
+                s.skin(t, this.tw, th, light, mode, Scene3D.TOP, x0, y0, z0, x1, y1, z1, u + d + fw, v, w * f, d);
+                if (h != 0) s.skin(t, this.tw, th, light, mode, Scene3D.BOTTOM, x0, y0, z0, x1, y1, z1, u + d + w + fw, v + d, w * f, -d);
             }
         }
         if (held != null && p.name.equals("right_arm")) {
@@ -154,7 +155,7 @@ public final class Mob {
         head.turn(a.headPitch, a.headYaw, 0);
         float sway = cos(age * 0.09F) * 0.05F + 0.05F, nod = sin(age * 0.067F) * 0.05F;
         switch (kind) {
-            case "zombie", "armor", "skeleton", "enderman", "evoker", "vindicator", "pillager" -> {
+            case "zombie", "armor", "piglin", "skeleton", "enderman", "evoker", "vindicator", "pillager" -> {
                 rl.ax = leg;
                 ll.ax = gel;
                 ra.ax = gel / 1.4F;
@@ -183,7 +184,7 @@ public final class Mob {
                 m.part("arms").hide = true;
                 m.part("hat").hide = kind.equals("evoker") || kind.equals("vindicator") || kind.equals("pillager");
             }
-            case "creeper" -> {
+            case "creeper", "pig" -> {
                 m.part("right_hind_leg").ax = m.part("left_front_leg").ax = leg;
                 m.part("left_hind_leg").ax = m.part("right_front_leg").ax = gel;
             }
@@ -547,6 +548,25 @@ public final class Mob {
             3 right_horn -10 -14 -8 1.0996 | 0 -14 -2 2 14 4 74 55
             1 right_front_leg -8 -13 -5 | -4 0 -4 8 37 8 64 0
             1 right_hind_leg -8 -13 18 | -4 0 -4 8 37 8 96 0
+            @ pig 64 64
+            0 root
+            1 body 0 11 2 1.5708 | -5 -10 -7 10 16 8 28 8
+            1 head 0 12 -6 | -4 -4 -8 8 8 8 0 0 | -2 0 -9 4 3 1 16 16
+            1 left_front_leg 3 18 -5 | -2 0 -2 4 6 4 0 16 0 1
+            1 left_hind_leg 3 18 7 | -2 0 -2 4 6 4 0 16 0 1
+            1 right_front_leg -3 18 -5 | -2 0 -2 4 6 4 0 16
+            1 right_hind_leg -3 18 7 | -2 0 -2 4 6 4 0 16
+            @ piglin 64 64
+            0 root
+            1 body | -4 0 -2 8 12 4 16 16
+            2 jacket | -4 0 -2 8 12 4 16 32 0.25
+            1 head | -5 -8 -4 10 8 8 0 0 | -2 -4 -5 4 4 1 31 1 | 2 -2 -5 1 2 1 2 4 | -3 -2 -5 1 2 1 2 0
+            2 left_ear 4.5 -6 0 0 0 -0.5236 | 0 0 -2 1 5 4 51 6
+            2 right_ear -4.5 -6 0 0 0 0.5236 | -1 0 -2 1 5 4 39 6
+            1 left_arm 5 2 | -1 -2 -2 4 12 4 32 48
+            1 left_leg 1.9 12 | -2 0 -2 4 12 4 16 48
+            1 right_arm -5 2 | -3 -2 -2 4 12 4 40 16
+            1 right_leg -1.9 12 | -2 0 -2 4 12 4 0 16
             @ snow_golem 64 64
             0 root
             1 head 0 4 | -4 -8 -4 8 8 8 0 0 -0.5

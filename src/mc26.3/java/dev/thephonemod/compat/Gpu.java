@@ -18,6 +18,7 @@ import java.nio.ByteOrder;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.AbstractTexture;
@@ -32,6 +33,10 @@ public final class Gpu {
     private static RenderPipeline camera;
 
     private Gpu() {
+    }
+
+    static RenderPipeline textured() {
+        return RenderPipelines.GUI_TEXTURED;
     }
 
     static RenderPipeline camera() {

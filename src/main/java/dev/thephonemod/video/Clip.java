@@ -132,6 +132,15 @@ public final class Clip {
             }
         }
 
+        if (HdVideo.kit() != null) {
+            try (VideoKit.Film f = HdVideo.kit().open(file)) {
+                c.hd = file;
+                c.hdSize = Math.min(f.width(), f.height()) + "p";
+            } catch (IOException e) {
+                c.hd = null;
+            }
+        }
+
         return c;
     }
 
@@ -592,6 +601,10 @@ public final class Clip {
     public record Edit(int start, int end, float speed, Filter filter, boolean reverse, String caption) {
         public static Edit of(Clip c) {
             return new Edit(0, c.frames.size(), 1.0F, Filter.NONE, false, "");
+        }
+
+        public float seconds(int fps) {
+            return (this.end - this.start) / this.speed / fps;
         }
     }
 

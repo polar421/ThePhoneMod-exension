@@ -41,7 +41,7 @@ final class Input {
     }
 
     static KeyEvent event(int key, int code) {
-        return new KeyEvent(key, code, 0);
+        return Shims.key(key, code);
     }
 
     static int button(int btn) {

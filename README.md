@@ -1,7 +1,7 @@
 # The Phone Mod
 
 A working phone for Minecraft (Fabric, and NeoForge on 1.21.1): calls, FaceTime, messages, camera, Safari, YouTube, music, games and more.
-Runs on 26.3, 26.2, 1.21.11 and 1.21.1. By kagaries, nickklips, reking and javadawg.
+Runs on 26.4, 26.3, 26.2, 1.21.11 and 1.21.1. By kagaries, nickklips, reking and javadawg.
 
 ## Building
 Needs JDK 25. `gradlew :26.3:build`, or `gradlew release` for all versions and the relay (output in `release/`).
@@ -14,13 +14,35 @@ Needs JDK 25. `gradlew :26.3:build`, or `gradlew release` for all versions and t
 ## Downloads
 | Your Minecraft | File |
 |---|---|
-| 26.3 | `the-phone-mod-1.3.2+26.3.jar` |
-| 26.2 | `the-phone-mod-1.3.2+26.2.jar` |
-| 1.21.11 | `the-phone-mod-1.3.2+1.21.11.jar` |
-| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.3.2+1.21.1-neoforge.jar` |
+| 26.4 | `the-phone-mod-1.4.0+26.4.jar` |
+| 26.3 | `the-phone-mod-1.4.0+26.3.jar` |
+| 26.2 | `the-phone-mod-1.4.0+26.2.jar` |
+| 1.21.11 | `the-phone-mod-1.4.0+1.21.11.jar` |
+| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.4.0+1.21.1-neoforge.jar` |
 
 Players on different versions can text, call and FaceTime each other, as long as they use the same relay.
 Joining a friend's server from Share still needs the same Minecraft version, like always in Minecraft.
+
+## Changes in 1.4.0
+- Minecraft 26.4 version
+- New games: Pool, Jaywalker, Blackjack and Poker. Blackjack and Poker can be played for your phone coins, and Pool also
+  against a friend
+- Mine videos are posted in up to 1080p at 60 fps, up to 60 seconds. Both phones and the relay need this update for that;
+  older phones don't see those videos
+- KreekCraft announcer pack
+- Only people you've added can call you, and contact requests have a Deny button. Settings can turn calls from anyone back on
+- Safari opens more sites: sign-in and payment pages that need a second window, embedded pages, and it tells you why when a
+  video can't play. Card details are never kept or sent to the relay. Copy protected video (Netflix, Spotify's own web player)
+  needs your normal browser
+- Spotify: sign-in fixed, and clearer messages when it needs Premium or an open device. The Spotify account has to be on the
+  app's list while Spotify keeps it in development mode
+- Discord app with your Minecraft camera in calls. It's being tried out, so only players who were given access see it
+- A phone in someone else's hand shows up again
+- FaceTime no longer closes the game for some players
+- Works beside Flashback
+- Creator head charms, a slimmer top bar in websites, and full screen stays on
+- BlockCast is gone. Videos are in the YouTube app and Safari
+- Relay 1.1.6 is needed for HD Mine videos, Discord access and turning on calls from anyone. Everything else works with 1.1.5
 
 ## Changes in 1.3.2
 - Announcer Packs in the Style app: PatrickTheLol and reking call out your calls, texts, game invites and updates, and reking
@@ -115,7 +137,7 @@ In the same profile your PhoneLink data is there from the first start. It is cop
 Sign-ins (Google, Spotify and so on) are not brought over from another profile or launcher.
 
 ## Relay on a Paper server
-This is how it runs on Budget Creeper. `ThePhoneModRelay-Paper-1.1.5.jar` goes in the server's `plugins` folder. It needs a
+This is how it runs on Budget Creeper. `ThePhoneModRelay-Paper-1.1.6.jar` goes in the server's `plugins` folder. It needs a
 free port of its own, set in `plugins/ThePhoneModRelay/config.yml`; phones use `the server's address:that port`.
 - The first start takes over what `plugins/PixelPhoneRelay` holds: names, contacts, blocks, groups, coins, notes, places
   and posts. That folder is only read. Take PixelPhone's relay plugin out, or rename it to `.jar.disabled`.
@@ -131,7 +153,7 @@ free port of its own, set in `plugins/ThePhoneModRelay/config.yml`; phones use `
   `phonerelay admin add <player>`.
 
 ## Standalone relay
-`the-phone-mod-relay.jar` is the same relay without a Minecraft server. It needs Java 17 or newer and serves all three
+`the-phone-mod-relay.jar` is the same relay without a Minecraft server. It needs Java 17 or newer and serves all
 Minecraft versions. To take the place of a PhoneLink relay:
 1. Stop the old relay and make a copy of its folder.
 2. Put `the-phone-mod-relay.jar` in **the same folder** as the old one. `phonelink-relay.dat`, `phonelink-relay.key` and
@@ -141,7 +163,7 @@ Minecraft versions. To take the place of a PhoneLink relay:
 PhoneLink players can keep using it alongside The Phone Mod players.
 
 ## Releasing an update
-1. Raise `mod_version` in `gradle.properties`, for example to `1.3.2`. The Minecraft version is added by itself.
+1. Raise `mod_version` in `gradle.properties`, for example to `1.4.1`. The Minecraft version is added by itself.
 2. Build and sign every version with the private release key, which isn't in this repository:
    `gradlew release "-Pkey=C:/path/to/the-phone-mod-release.key"`
 3. Copy the `.jar` files from `release/updates`, each with its `.sig`, to `plugins/ThePhoneModRelay/updates` on the server.
