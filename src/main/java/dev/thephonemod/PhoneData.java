@@ -33,6 +33,7 @@ public final class PhoneData {
     public static final UUID ANNOUNCEMENTS = UUID.nameUUIDFromBytes("phonelink:announcements".getBytes(StandardCharsets.UTF_8));
     public final Map<UUID, Contact> contacts = new LinkedHashMap<>();
     public final Map<UUID, String> blocked = new LinkedHashMap<>();
+    public final Map<UUID, Contact> snapFriends = new LinkedHashMap<>();
     public final Map<UUID, String> names = new HashMap<>();
     public final Map<UUID, Group> groups = new LinkedHashMap<>();
     public final Map<UUID, List<Message>> threads = new HashMap<>();
@@ -100,6 +101,7 @@ public final class PhoneData {
     private void loadExtras() {
         this.reactions.clear();
         this.pins.clear();
+        this.snapFriends.clear();
         Path f = this.extrasFile();
         if (Files.exists(f)) {
             try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(f)))) {
@@ -124,6 +126,16 @@ public final class PhoneData {
                         }
 
                         this.pins.put(t, p);
+                    }
+
+                    if (in.available() > 0) {
+                        for (int n = in.readInt(); n > 0; n--) {
+                            Contact c = new Contact();
+                            c.id = new UUID(in.readLong(), in.readLong());
+                            c.name = in.readUTF();
+                            c.state = in.readInt();
+                            this.snapFriends.put(c.id, c);
+                        }
                     }
                 }
             } catch (IOException e) {
@@ -169,6 +181,14 @@ public final class PhoneData {
                     out.writeLong(p.getKey());
                     out.writeUTF(p.getValue());
                 }
+            }
+
+            out.writeInt(this.snapFriends.size());
+
+            for (Contact c : this.snapFriends.values()) {
+                writeId(out, c.id);
+                out.writeUTF(c.name);
+                out.writeInt(c.state);
             }
         }
 
@@ -525,6 +545,18 @@ public final class PhoneData {
         List<Contact> lst = this.withState(1);
         lst.addAll(this.withState(-1));
         return lst;
+    }
+
+    public List<Contact> snapFriends(int state) {
+        List<Contact> list = new ArrayList<>();
+
+        for (Contact c : this.snapFriends.values()) {
+            if (c.state == state) {
+                list.add(c);
+            }
+        }
+
+        return list;
     }
 
     private List<Contact> withState(int st) {

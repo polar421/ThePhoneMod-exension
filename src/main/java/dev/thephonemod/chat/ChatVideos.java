@@ -417,6 +417,23 @@ public final class ChatVideos {
         return thumbFailed.containsKey(rel);
     }
 
+    public static Player play(byte[] mp4) {
+        stop();
+        Player p = new Player("");
+        playing = p;
+        work.execute(() -> {
+            try {
+                Clip c = Mp4.decodeChecked(mp4);
+                p.sound = Mp4.soundOf(mp4);
+                p.frames = c.frames;
+            } catch (Throwable e) {
+                ThePhoneMod.LOG.info("The Phone Mod: couldn't play a snap: {}", e.toString());
+                p.failed = true;
+            }
+        });
+        return p;
+    }
+
     public static Player play(String rel) {
         stop();
         Player p = new Player(rel);

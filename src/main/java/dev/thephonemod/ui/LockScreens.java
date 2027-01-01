@@ -422,6 +422,7 @@ abstract class LockScreens extends TubeScreens {
             case GAME -> this.go(PhoneUiBase.App.GAMES);
             case REWARD -> this.go(PhoneUiBase.App.GOALS);
             case BLOG -> this.go(PhoneUiBase.App.BLOG);
+            case SNAP -> this.openSnapChat(UUID.fromString(key.substring(5)));
             case MINE -> {
                 this.go(PhoneUiBase.App.MINE);
                 this.openMine();

@@ -16,6 +16,7 @@ import dev.thephonemod.compat.PhoneSounds;
 import dev.thephonemod.games.Rewards;
 import dev.thephonemod.live.Mitch;
 import dev.thephonemod.proto.Proto;
+import dev.thephonemod.video.Clip;
 import dev.thephonemod.video.Recorder;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
@@ -44,7 +46,10 @@ public final class Capture {
     public static final String[] PHOTO_NAMES = new String[]{"4K", "1440p", "1080p", "Window"};
     public static final float AUTO_FOV = 76.0F;
     public static final float MAX_ZOOM = 8.0F;
+    public static final int LIVE_W = 540;
+    public static final int LIVE_H = 960;
     private static boolean photoArmed;
+    private static volatile Consumer<int[]> snapWanted;
     private static long nextLive;
     private static volatile long lastSent;
     private static long nextSend;
@@ -98,6 +103,22 @@ public final class Capture {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null && mc.player != null) {
             photoArmed = true;
+        }
+    }
+
+    public static void takeSnap(Consumer<int[]> to) {
+        snapWanted = to;
+    }
+
+    private static void snap(int[] px) {
+        Consumer<int[]> to = snapWanted;
+        if (to != null) {
+            snapWanted = null;
+            Minecraft.getInstance().execute(() -> {
+                flashUntil = System.currentTimeMillis() + 180L;
+                PhoneSounds.play(PhoneSounds.Kind.UNLOCK);
+                to.accept(px);
+            });
         }
     }
 
@@ -320,7 +341,20 @@ public final class Capture {
             RenderTarget from = Compat.mainTarget();
             float closer = frontPass || ownSize ? 1.0F : zoom;
             List<CameraFeed.Sink> sinks = new ArrayList<>();
-            preview(from, 9.0F / 16.0F, closer, 540, 960, sinks);
+            Clip.Filter filter = ThePhoneMod.ui().liveFilter();
+            if (filter == Clip.Filter.NONE) {
+                preview(from, 9.0F / 16.0F, closer, 540, 960, sinks);
+            } else {
+                sinks.add(new CameraFeed.Sink(CameraFeed.worker, s -> {
+                    selfView.setArgb(Clip.apply(s.argb(LIVE_W, LIVE_H), filter, null), LIVE_W, LIVE_H);
+                    framesDone++;
+                }));
+            }
+
+            if (snapWanted != null) {
+                sinks.add(new CameraFeed.Sink(CameraFeed.worker, s -> snap(s.argb(LIVE_W, LIVE_H))));
+            }
+
             if (Recorder.due()) {
                 Recorder.markRequested();
                 int w = Recorder.width();

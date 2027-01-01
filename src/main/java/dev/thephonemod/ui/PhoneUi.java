@@ -57,6 +57,8 @@ public final class PhoneUi extends BetScreens {
     static final int SWIPE = 14;
     static final EnumSet<PhoneUiBase.App> DARK_APPS = EnumSet.of(
         PhoneUiBase.App.CAMERA,
+        PhoneUiBase.App.SNAP_CAMERA,
+        PhoneUiBase.App.SNAP_VIEW,
         PhoneUiBase.App.CALL,
         PhoneUiBase.App.WEB,
         PhoneUiBase.App.DISCORD,
@@ -112,7 +114,8 @@ public final class PhoneUi extends BetScreens {
         new HomeApp("games", "Games", null, 1442840575, PhoneUiBase.App.GAMES),
         new HomeApp("calculator", "Calculator", Icons.CALC, 0xFF3A3A3C, PhoneUiBase.App.CALC),
         new HomeApp("notes", "Notes", Icons.NOTE, 0xFFFFCC00, PhoneUiBase.App.NOTES),
-        new HomeApp("clock", "Clock", Icons.CLOCK, 0xFF1C1C1E, PhoneUiBase.App.CLOCK)
+        new HomeApp("clock", "Clock", Icons.CLOCK, 0xFF1C1C1E, PhoneUiBase.App.CLOCK),
+        new HomeApp("snap", "Snap", Icons.SNAP, 0xFFFFD60A, PhoneUiBase.App.SNAP)
     );
 
     public void tick() {
@@ -216,7 +219,7 @@ public final class PhoneUi extends BetScreens {
     }
 
     public boolean inCameraApp() {
-        return this.app == PhoneUiBase.App.CAMERA && Compat.phoneOpen();
+        return this.onCamera() && (Compat.phoneOpen() || HandPhone.visible() && !this.locked());
     }
 
     public void openFromKey(String name) {
@@ -305,7 +308,7 @@ public final class PhoneUi extends BetScreens {
             this.dragging = "";
             HandPhone.preview = false;
             if (this.keepOut) {
-                if (this.app != PhoneUiBase.App.HOME && this.app != PhoneUiBase.App.CAMERA) {
+                if (this.app != PhoneUiBase.App.HOME && !this.onCamera()) {
                     HandPhone.carry();
                 }
 
@@ -379,7 +382,7 @@ public final class PhoneUi extends BetScreens {
             return this.webDown(mx, my, button);
         }
 
-        if (this.app == PhoneUiBase.App.CAMERA && (button == 0 || button == 1) && this.popup == null && !this.hitAt(mx, my, button)) {
+        if (this.onCamera() && (button == 0 || button == 1) && this.popup == null && !this.hitAt(mx, my, button)) {
             this.lookDrag = true;
             this.lookButton = button;
             this.lookX = rawX;
@@ -414,7 +417,7 @@ public final class PhoneUi extends BetScreens {
 
     private void pollLook(int mouseX, int mouseY) {
         if (this.lookDrag) {
-            if (this.app != PhoneUiBase.App.CAMERA || !Compat.keyDown(this.lookButton)) {
+            if (!this.onCamera() || !Compat.keyDown(this.lookButton)) {
                 this.lookDrag = false;
             } else if (mouseX != (int)this.lookX || mouseY != (int)this.lookY) {
                 look(mouseX - this.lookX, mouseY - this.lookY);
@@ -509,7 +512,7 @@ public final class PhoneUi extends BetScreens {
 
     public boolean mouseDragged(double mx, double my, int btn) {
         if (this.lookDrag) {
-            if (this.app == PhoneUiBase.App.CAMERA) {
+            if (this.onCamera()) {
                 look(mx - this.lookX, my - this.lookY);
             }
 
@@ -629,7 +632,7 @@ public final class PhoneUi extends BetScreens {
             return true;
         }
 
-        if (this.app == PhoneUiBase.App.CAMERA) {
+        if (this.onCamera()) {
             Capture.setZoom(Capture.zoom() * (amount > 0.0 ? 1.15F : 1.0F / 1.15F));
             return true;
         }
@@ -659,7 +662,7 @@ public final class PhoneUi extends BetScreens {
         }
 
         int step = (int)Math.signum(amount) * 14;
-        this.scroll = Math.max(0, this.scroll + (this.app != PhoneUiBase.App.CHAT && this.app != PhoneUiBase.App.STREAM ? -step : step));
+        this.scroll = Math.max(0, this.scroll + (this.app != PhoneUiBase.App.CHAT && this.app != PhoneUiBase.App.SNAP_CHAT && this.app != PhoneUiBase.App.STREAM ? -step : step));
         return true;
     }
 
@@ -787,6 +790,10 @@ public final class PhoneUi extends BetScreens {
                         if (this.app != PhoneUiBase.App.HOME || key != 80 && key != 79) {
                             if (key == 42 && this.app != PhoneUiBase.App.HOME) {
                                 this.goBack();
+                                return true;
+                            }
+
+                            if (key == 40 && this.snapShutter()) {
                                 return true;
                             }
 
@@ -1056,7 +1063,7 @@ public final class PhoneUi extends BetScreens {
 
             Gfx plain = g;
             Gfx ui = LightGfx.wrap(g, this.sw, this.sh, DARK_APPS.contains(this.app));
-            if (this.app == PhoneUiBase.App.CAMERA) {
+            if (this.onCamera()) {
                 g.fill(x0, y0, this.sx, y0 + H, 0xFF0B0B0F);
                 g.fill(this.sx + this.sw, y0, x0 + W, y0 + H, 0xFF0B0B0F);
                 g.fill(this.sx, y0, this.sx + this.sw, this.sy, 0xFF0B0B0F);
@@ -1389,11 +1396,29 @@ public final class PhoneUi extends BetScreens {
                 break;
             case GOALS:
                 this.drawGoals(g);
+                break;
+            case SNAP:
+                this.drawSnap(g);
+                break;
+            case SNAP_ADD:
+                this.drawSnapAdd(g);
+                break;
+            case SNAP_CHAT:
+                this.drawSnapChat(g);
+                break;
+            case SNAP_CAMERA:
+                this.drawSnapCamera(g);
+                break;
+            case SNAP_SEND:
+                this.drawSnapSend(g);
+                break;
+            case SNAP_VIEW:
+                this.drawSnapView(g);
         }
     }
 
     private void drawStatusBar(Gfx g) {
-        boolean overlay = this.app == PhoneUiBase.App.CAMERA || this.app == PhoneUiBase.App.CALL && ThePhoneMod.calls.video();
+        boolean overlay = this.onCamera() || this.app == PhoneUiBase.App.CALL && ThePhoneMod.calls.video();
         if (overlay) {
             g.fill(this.sx, this.sy, this.sx + this.sw, this.sy + 12, 1711276032);
         }
@@ -1580,7 +1605,7 @@ public final class PhoneUi extends BetScreens {
         }
 
         boolean dark() {
-            return this.app == PhoneUiBase.App.NOTES;
+            return this.app == PhoneUiBase.App.NOTES || this.app == PhoneUiBase.App.SNAP;
         }
     }
 }

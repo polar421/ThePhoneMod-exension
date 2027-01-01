@@ -129,6 +129,10 @@ public final class Keys {
             } else if (Compat.phoneOpen() && !ThePhoneMod.ui().inCameraApp()) {
                 ThePhoneMod.ui().openFromKey("CAMERA");
             } else {
+                if (ThePhoneMod.ui().snapShutter()) {
+                    return;
+                }
+
                 if (ThePhoneMod.ui().cameraVideoOn()) {
                     ThePhoneMod.ui().toggleRecording();
                 } else {

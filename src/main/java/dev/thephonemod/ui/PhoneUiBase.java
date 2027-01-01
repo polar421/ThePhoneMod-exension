@@ -232,6 +232,13 @@ abstract class PhoneUiBase {
         return false;
     }
 
+    void openSnapChat(UUID who) {
+    }
+
+    boolean onCamera() {
+        return this.app == App.CAMERA || this.app == App.SNAP_CAMERA;
+    }
+
     void openChannel(UUID id, String name) {
     }
 
@@ -254,7 +261,7 @@ abstract class PhoneUiBase {
         this.menuFor = null;
         if (next != this.app) {
             this.onLeave(this.app);
-            if (next == App.CAMERA && !CallManager.inWorld()) {
+            if ((next == App.CAMERA || next == App.SNAP_CAMERA) && !CallManager.inWorld()) {
                 this.toast("The camera works once you're in a world");
             } else {
                 this.volumePanel = false;
@@ -924,6 +931,12 @@ abstract class PhoneUiBase {
         STREAM_SETUP,
         YOUTUBE,
         FACETIME,
+        SNAP,
+        SNAP_CHAT,
+        SNAP_CAMERA,
+        SNAP_SEND,
+        SNAP_VIEW,
+        SNAP_ADD,
         YT_CHANNEL,
         YT_WATCH,
         YT_SHORTS,

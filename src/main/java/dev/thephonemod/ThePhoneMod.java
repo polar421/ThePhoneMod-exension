@@ -35,6 +35,7 @@ import dev.thephonemod.net.Presence;
 import dev.thephonemod.net.RelayClient;
 import dev.thephonemod.net.RhythmBoard;
 import dev.thephonemod.net.Share;
+import dev.thephonemod.net.Snap;
 import dev.thephonemod.net.Social;
 import dev.thephonemod.proto.Proto;
 import dev.thephonemod.stream.StreamChat;
@@ -397,6 +398,18 @@ public final class ThePhoneMod {
         try {
             Proto.Reader r = f.reader();
             switch (f.type()) {
+                case -115: {
+                    Snap.onMedia(r);
+                    break;
+                }
+                case -114: {
+                    Snap.onSnaps(r);
+                    break;
+                }
+                case -113: {
+                    Snap.onFrame(r);
+                    break;
+                }
                 case -82: {
                     Moving.onFrame(r);
                     break;
@@ -1168,6 +1181,7 @@ public final class ThePhoneMod {
         Directory.onRelayLost();
         RhythmBoard.onRelayLost();
         Social.onRelayLost();
+        Snap.onRelayLost();
         Backup.onRelayLost();
         Google.onRelayLost();
         Blog.onRelayPaused();
@@ -1221,6 +1235,7 @@ public final class ThePhoneMod {
         Mitch.onRelayLost();
         Blog.onRelayLost();
         Social.onRelayLost();
+        Snap.onRelayLost();
         Backup.onRelayLost();
         Google.onRelayLost();
 

@@ -16,6 +16,8 @@ import dev.thephonemod.net.DiscordAccess;
 import dev.thephonemod.media.Photos;
 import dev.thephonemod.media.Wallpaper;
 import dev.thephonemod.net.RelayClient;
+import dev.thephonemod.net.Snap;
+import dev.thephonemod.proto.Proto;
 import dev.thephonemod.tools.Alarms;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -27,7 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-abstract class HomeScreens extends LockScreens {
+abstract class HomeScreens extends SnapScreens {
     static final class Item {
         final String id;
         String name;
@@ -926,6 +928,7 @@ abstract class HomeScreens extends LockScreens {
             case CONTACTS -> ThePhoneMod.data.requests().size();
             case GAMES -> Battle.invites.size() + ChessOnline.invites.size() + FourOnline.invites.size() + CardsOnline.invites.size() + Sketch.invites.size();
             case MESSAGES -> ThePhoneMod.data.totalUnread();
+            case SNAP -> ThePhoneMod.data.snapFriends(Proto.CONTACT_INCOMING).size() + Snap.unread();
             case CLOCK -> Alarms.ringing() != null ? 1 : 0;
             default -> 0;
         };

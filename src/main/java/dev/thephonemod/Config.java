@@ -83,7 +83,7 @@ public final class Config {
     public static String streamTwitch = "";
     public static String streamYouTube = "";
     public static int streamSendTo = 0;
-    public static HandPhone handPhone = HandPhone.WHEN_OPEN;
+    public static HandPhone handPhone = HandPhone.ALWAYS;
     public static PhoneSize phoneSize = PhoneSize.SMALL;
     public static float phoneOffset = 0.6F;
     public static PhoneDistance phoneDistance = PhoneDistance.NORMAL;
