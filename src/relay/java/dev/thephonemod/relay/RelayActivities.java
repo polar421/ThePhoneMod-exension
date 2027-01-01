@@ -1447,6 +1447,7 @@ abstract class RelayActivities extends RelaySocial {
     @Override
     void onBlocked(UUID a, UUID b) {
         super.onBlocked(a, b);
+        this.snapFriends.remove(a, b);
         RelayCore.Session sa = this.online.get(a);
         RelayCore.Session sb = this.online.get(b);
         if (sa != null && sa.lookSentTo.remove(b)) {
@@ -1477,6 +1478,10 @@ abstract class RelayActivities extends RelaySocial {
 
     void announcePresence(RelayCore.Session s) {
         this.moving.arrived(s, knowsLink(s));
+        if (knowsLink(s)) {
+            this.snapFriends.arrived(s);
+        }
+
         boolean visible = s.presence != 3;
         this.broadcastPresence(s.id, s.name, visible, visible ? s.status : "", visible ? s.presence : 0);
     }

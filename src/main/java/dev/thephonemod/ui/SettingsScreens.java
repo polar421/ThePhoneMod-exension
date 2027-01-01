@@ -1207,6 +1207,7 @@ abstract class SettingsScreens extends ShareScreens {
         y = this.section(g, y + 21, "CREDITS");
         y = this.creditPair(g, y, "kagaries", "Creator", "nickklips", "Creator");
         y = this.creditPair(g, y, "reking", "Creator", "javadawg", "Coder");
+        y = this.creditRow(g, y, "Dragon_Sam", "Coder", null);
         y = this.creditRow(g, y, "Just_Kyubi", "Icon, mascot and other art", null);
         return this.creditRow(g, y, "Larza_", "Helping The Phone Mod grow", this::openLarza);
     }

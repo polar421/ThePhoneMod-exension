@@ -3,7 +3,7 @@ version: '${version}'
 main: dev.thephonemod.paper.ThePhoneModRelay
 api-version: '1.21'
 description: The relay for The Phone Mod - calls, messages, Mine and everything else phones do together
-authors: [nickklips, reking, kagaries, javadawg]
+authors: [nickklips, reking, kagaries, dragonsam, javadawg]
 commands:
   phonerelay:
     description: Show how the relay is doing, or run one of its commands

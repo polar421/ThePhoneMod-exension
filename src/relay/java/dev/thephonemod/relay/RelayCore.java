@@ -117,6 +117,8 @@ abstract class RelayCore {
     static volatile java.util.function.Consumer<String> sink;
     final Moving moving = new Moving(this);
     final DiscordList discord = new DiscordList(this);
+    final SnapFriends snapFriends = new SnapFriends(this);
+    final Snaps snaps = new Snaps(this);
     volatile boolean hosted;
     volatile boolean hostedDone;
     volatile ServerSocket listening;
@@ -365,6 +367,8 @@ abstract class RelayCore {
         this.load();
         this.moving.load();
         OldRelay.bring(this, this.dataFile.toAbsolutePath().getParent());
+        this.snapFriends.load();
+        this.snaps.load();
         this.restoreSessions();
         ScheduledExecutorService saver = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "relay-saver");
@@ -1163,6 +1167,8 @@ abstract class RelayCore {
     }
 
     void saveIfDirty() {
+        this.snapFriends.save();
+        this.snaps.save();
         if (this.dirty) {
             synchronized (this) {
                 this.dirty = false;
@@ -1487,6 +1493,7 @@ abstract class RelayCore {
         final RateLimit looks = new RateLimit(4.0, 20.0);
         volatile Set<Long> sees = Set.of();
         volatile boolean anyoneCalls;
+        boolean snaps;
         volatile String modVersion;
         volatile String mcVersion;
         final RateLimit texts = new RateLimit(3.0, 20.0);
@@ -1498,6 +1505,7 @@ abstract class RelayCore {
         final RateLimit mediaBytes = new RateLimit(MEDIA_BYTES, 2.0 * MEDIA_BYTES);
         final RateLimit imageBytes = new RateLimit(100000.0, 3000000.0);
         final RateLimit groupAdds = new RateLimit(0.16666666666666666, 10.0);
+        final RateLimit snapAdds = new RateLimit(0.16666666666666666, 10.0);
         final RateLimit avatarSets = new RateLimit(0.1, 3.0);
         final RateLimit battle = new RateLimit(30.0, 60.0);
         final RateLimit blogPosts = new RateLimit(0.016666666666666666, 3.0);
@@ -1756,6 +1764,12 @@ abstract class RelayCore {
                             RelayCore.this.sees(this, f.reader());
                         } else if (!this.closing && f.type() == WATCH_SCREENS) {
                             RelayCore.this.watchScreens(this, f.reader());
+                        } else if (!this.closing && f.type() == SnapFriends.FRIEND) {
+                            RelayCore.this.snapFriends.change(this, f.reader());
+                        } else if (!this.closing && f.type() == Snaps.SEND) {
+                            RelayCore.this.snaps.send(this, f.reader());
+                        } else if (!this.closing && f.type() == Snaps.VIEW) {
+                            RelayCore.this.snaps.view(this, f.reader());
                         } else if (!this.closing) {
                             RelayCore.this.handle(this, f);
                         }

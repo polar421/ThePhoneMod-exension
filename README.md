@@ -14,14 +14,22 @@ Needs JDK 25. `gradlew :26.3:build`, or `gradlew release` for all versions and t
 ## Downloads
 | Your Minecraft | File |
 |---|---|
-| 26.4 | `the-phone-mod-1.4.1+26.4.jar` |
-| 26.3 | `the-phone-mod-1.4.1+26.3.jar` |
-| 26.2 | `the-phone-mod-1.4.1+26.2.jar` |
-| 1.21.11 | `the-phone-mod-1.4.1+1.21.11.jar` |
-| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.4.1+1.21.1-neoforge.jar` |
+| 26.4 | `the-phone-mod-1.5.0+26.4.jar` |
+| 26.3 | `the-phone-mod-1.5.0+26.3.jar` |
+| 26.2 | `the-phone-mod-1.5.0+26.2.jar` |
+| 1.21.11 | `the-phone-mod-1.5.0+1.21.11.jar` |
+| 1.21.1 (NeoForge, no Fabric API needed) | `the-phone-mod-1.5.0+1.21.1-neoforge.jar` |
 
 Players on different versions can text, call and FaceTime each other, as long as they use the same relay.
 Joining a friend's server from Share still needs the same Minecraft version, like always in Minecraft.
+
+## Changes in 1.5.0
+- Snap: a new app with its own friends list. Add friends from your contacts or by username, they have to accept first
+- Send photos, videos and messages in Snap, with filters on the camera. They're gone 24 hours after they're opened. Both
+  phones and the relay need this update for that
+- Phone in Hand is set to Always from the start. If you already had the mod, your own setting stays
+- The camera keeps working while the phone is only in your hand
+- Fix for chunks disappearing with Sodium while the camera or a FaceTime call is on (26.2 and newer)
 
 ## Changes in 1.4.1
 - Discord calls: fix for the other person's camera staying black in one on one calls

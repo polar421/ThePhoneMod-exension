@@ -134,6 +134,7 @@ public final class Notifications {
         REWARD(Icons.COIN, 0xFFFFC300, "GOALS"),
         BLOG(Icons.BLOG, 0xFF5AC8FA, "BLOG"),
         MINE(Icons.PLAY, 0xFF00C2A8, "MINE"),
+        SNAP(Icons.SNAP, 0xFFE0B400, "SNAP"),
         SYSTEM(Icons.GEAR, 0xFF8E8E93, "THE PHONE MOD");
 
         final String[] icon;

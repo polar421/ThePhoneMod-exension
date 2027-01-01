@@ -187,7 +187,10 @@ public final class Recorder {
     }
 
     public static void start(boolean game, boolean mic) {
-        Clip.Spec sp = Clip.offered();
+        start(game, mic, Clip.offered(), true);
+    }
+
+    public static void start(boolean game, boolean mic, Clip.Spec sp, boolean hd) {
         Path dir = emptyFolder();
         synchronized (lock) {
             spec = sp;
@@ -200,7 +203,10 @@ public final class Recorder {
         micPcm = null;
         micLength = 0;
         micError = null;
-        startMovie(dir);
+        if (hd) {
+            startMovie(dir);
+        }
+
         started = System.currentTimeMillis();
         begun = System.nanoTime();
         lastFrame = 0L;
