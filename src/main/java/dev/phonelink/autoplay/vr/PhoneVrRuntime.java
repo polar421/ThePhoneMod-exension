@@ -2,6 +2,8 @@ package dev.phonelink.autoplay.vr;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.Window;
+import dev.phonelink.autoplay.DebugLog;
+import dev.phonelink.autoplay.screen.PhoneDisplay;
 import dev.thephonemod.ThePhoneMod;
 import dev.phonelink.autoplay.vr.PhoneVrKeyboard.Key;
 import dev.thephonemod.compat.Compat;
@@ -20,6 +22,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.vmstudio.visor.api.VisorAPI;
@@ -36,6 +39,7 @@ import org.vmstudio.visor.api.client.player.VRClientPlayer;
 import org.vmstudio.visor.api.client.player.VRLocalPlayer;
 import org.vmstudio.visor.api.client.player.VRRemotePlayer;
 import org.vmstudio.visor.api.client.player.pose.RawHand;
+import org.vmstudio.visor.api.client.player.pose.RawHandJoint;
 import org.vmstudio.visor.api.client.player.pose.RawHands;
 import org.vmstudio.visor.api.client.player.pose.VRPlayerPoseClient;
 import org.vmstudio.visor.api.client.render.RenderPipelineStage;
@@ -61,7 +65,7 @@ import java.util.function.Consumer;
  */
 public final class PhoneVrRuntime implements VREventListener, VrControlSink {
     private static final Logger LOG = LoggerFactory.getLogger("phonelink_autoplay");
-    private static final String[] BIND_ACTIONS = {"summon", "putAway", "switchHand", "reset", "toggle"};
+    private static final String[] BIND_ACTIONS = {"summon", "putAway", "switchHand", "reposition", "reset", "toggle"};
     private static final float MAX_RAY_DISTANCE = 2.5F;
 
     private final PhoneVrRenderer renderer = new PhoneVrRenderer();
@@ -70,6 +74,8 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
     private final PhoneCosmetics cosmetics = new PhoneCosmetics();
     private final RemoteTopperCache remoteTops = new RemoteTopperCache();
     private long frameSeq;
+    private final java.util.EnumMap<VRRenderPass, String> lastPreviewRenderLog =
+            new java.util.EnumMap<>(VRRenderPass.class);
     private final Matrix4f tmpHead = new Matrix4f();
     private int uiW;
     private int uiH;
@@ -92,7 +98,15 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
     private final Vector3f tmpRayDir = new Vector3f();
     private final Vector3f tmpCamPos = new Vector3f();
     private final Vector3f tmpLocal = new Vector3f();
+    private final Vector3f tmpTip = new Vector3f();
+    private final Vector3f tmpTipDir = new Vector3f();
+    private final Matrix4f touchInv = new Matrix4f();
+    private final Vector3f touchLocal = new Vector3f();
     private final float[] hitOut = new float[6];
+    private final float[] touchOut = new float[4];
+    private final float[] altTouchOut = new float[4];
+    private final float[] hoverOut = new float[4];
+    private final PhoneVrTouch.PressEdge directEdge = new PhoneVrTouch.PressEdge();
 
     // Lifecycle / animation state.
     private boolean sessionActive;
@@ -100,6 +114,8 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
     private boolean awake;
     private float presence;
     private float dimFactor = 1.0F;
+    private float worldLight = 1.0F;
+    private float loggedWorldLight = 1.0F;
     private long lastFrameNs;
     private long lastInteractionNs;
     private boolean repositionMode;
@@ -117,12 +133,16 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
     private boolean uiTouchActive;
     private float lastUiPX;
     private float lastUiPY;
+    private float touchStartUiX;
+    private float touchStartUiY;
+    private boolean touchStartInKeyboard;
     private Key heldKey;
     private float backspaceRepeatTimer;
     private float scrollCooldown;
-    private boolean prevRawDown;
     private boolean prevTriggerDown;
     private boolean prevHoldingTrigger;
+    private int directContactSource;
+    private int activeTouchSource;
 
     // Binding cache.
     private final VRActionIdentifier[] bindIds = new VRActionIdentifier[BIND_ACTIONS.length];
@@ -149,6 +169,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
     @VREventHandler
     public void onSessionStateChanged(SessionStateChangedVREvent event) {
         VRStateMode next = event.getNewState();
+        DebugLog.log("VR", "Session state changed: " + next);
         if (next.isActive()) {
             sessionActive = true;
             VrBridge.setVrSessionActive(true);
@@ -174,6 +195,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
             }
             presence = 0.0F;
             dimFactor = 1.0F;
+            worldLight = 1.0F;
             screenReady = false;
             lastFrameNs = 0L;
             camera.updateActive(false);
@@ -194,6 +216,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         float timeSeconds = (float) ((now % 1_000_000_000_000L) / 1_000_000_000.0);
         cosmetics.update(frameSeq, timeSeconds);
         updateRemoteTops(timeSeconds);
+        overlay.tick(dt);
 
         float target = summoned ? 1.0F : 0.0F;
         float speed = summoned ? 7.5F : 8.5F;
@@ -202,10 +225,28 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
             presence = target;
         }
 
-        boolean idle = summoned && PhoneVrConfig.autoDimSeconds > 0 && state.isFocused()
+        boolean idle = summoned && PhoneVrConfig.displayBehavior == PhoneVrConfig.DisplayBehavior.WAKE_ON_SUMMON
+                && PhoneVrConfig.autoDimSeconds > 0 && state.isFocused()
                 && (now - lastInteractionNs) > PhoneVrConfig.autoDimSeconds * 1_000_000_000L;
         float dimTarget = idle ? 0.35F : 1.0F;
         dimFactor += (dimTarget - dimFactor) * Math.min(1.0F, dt * 3.0F);
+
+        // Match the desktop hand phone: the unlit 3D body is lit by the world light level, while
+        // the self-lit display stays readable. The dark floor keeps the silhouette visible.
+        float lightTarget = 1.0F;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.player != null && mc.level != null) {
+            try {
+                lightTarget = VrPhoneMath.worldLight(mc.player.getLightLevelDependentMagicValue(), 0.12F);
+            } catch (Throwable ignored) {
+            }
+        }
+        worldLight += (lightTarget - worldLight) * Math.min(1.0F, dt * 5.0F);
+        if (Math.abs(worldLight - loggedWorldLight) >= 0.1F) {
+            loggedWorldLight = worldLight;
+            DebugLog.log("VR", String.format(java.util.Locale.ROOT,
+                    "World light target=%.3f smoothed=%.3f", lightTarget, worldLight));
+        }
 
         VrBridge.setForcePhoneOpen(summoned && presence > 0.02F);
 
@@ -254,14 +295,18 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
 
     @VREventHandler
     public void onRenderPipelineStage(RenderPipelineStageVREvent event) {
+        boolean cameraPass = VrBridge.isVrCameraPassActive();
+        boolean cameraPreview = VrBridge.isVrCameraPreviewActive();
+        boolean updater = event.getRenderPass() == VRRenderPass.worldUpdater();
         if (event.getStage() != RenderPipelineStage.AFTER_TRANSLUCENT) {
+            logCameraRender(event, cameraPass, cameraPreview, updater, false, false, "skipped-stage");
             return;
         }
         if (!event.getRenderPhase().isVRWorld() || !sessionActive) {
+            logCameraRender(event, cameraPass, cameraPreview, updater, false, false, "skipped-phase-or-session");
             return;
         }
         VRStateMode state = VisorAPI.clientState().stateMode();
-        boolean updater = event.getRenderPass() == VRRenderPass.worldUpdater();
         // Always poll bindings, even while the phone is fully stowed, so the open/close
         // button can open it in the first place.
         if (updater && state.isActive()) {
@@ -274,16 +319,18 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         if (!state.isActive()) {
             overlay.active = false;
             overlay.pointerVisible = false;
+            logCameraRender(event, cameraPass, cameraPreview, updater, false, false, "session-not-active");
             return;
         }
 
         // Tops (head cosmetics) are worn on the tracked avatar head and show in the VR world
-        // even while the phone is stowed. The clean rear camera pass hides the player's own
-        // cosmetics; the selfie pass keeps them so the avatar in the photo wears them.
-        boolean cameraPass = VrBridge.isVrCameraPassActive();
-        if (cosmetics.hasTopper() && (!cameraPass || VrBridge.isVrSelfiePassRenderActive())) {
+        // even while the phone is stowed. Keep them in camera passes too: switching them off
+        // for a camera frame makes them flicker in the headset.
+        boolean topDrawn = false;
+        if (cosmetics.hasTopper()) {
             if (computeHeadMatrix(event.getRenderPass(), tmpHead)) {
-                renderer.drawCosmetic(cosmetics.topperVertices(), cosmetics.topperLength(), tmpHead);
+                renderer.drawCosmetic(cosmetics.topperVertices(), cosmetics.topperLength(), tmpHead, worldLight);
+                topDrawn = true;
             }
         }
         renderRemoteTops(event.getRenderPass());
@@ -291,18 +338,17 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         if (presence <= 0.001F) {
             overlay.active = false;
             overlay.pointerVisible = false;
+            logCameraRender(event, cameraPass, cameraPreview, updater, topDrawn, false, "stowed");
             return;
         }
         if (updater) {
             overlay.active = true;
         }
 
-        // The clean camera pass must not include the 3D phone model (or its case and charm).
-        if (cameraPass) {
-            return;
-        }
-
+        // Keep the 3D phone model (with its case and charm) visible in camera previews and
+        // photos too. Hiding it made the phone flicker in VR and removed it from photos.
         if (!computePhoneMatrix(event.getRenderPass(), tmpPhone)) {
+            logCameraRender(event, cameraPass, cameraPreview, updater, topDrawn, false, "no-phone-matrix");
             return;
         }
         if (updater) {
@@ -317,16 +363,57 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         }
 
         float power = screenPower();
-        float brightness = PhoneVrConfig.brightness * dimFactor;
+        // Brightness is applied once in the shared phone texture (flat and VR).
+        float brightness = dimFactor;
         // An equipped PhoneLink Style case replaces the local fallback case shell.
         PhoneVrConfig.CaseStyle fallbackCase = cosmetics.hasCase()
                 ? PhoneVrConfig.CaseStyle.NONE : PhoneVrConfig.caseStyle;
         PhoneModel.Baked model = PhoneModel.get(PhoneVrConfig.appearance, fallbackCase);
-        renderer.render(tmpPhone, model, power, brightness, screenReady, u1, v1,
+        renderer.render(tmpPhone, model, power, brightness, worldLight, screenReady, u1, v1,
                 cosmetics.hasCase() ? cosmetics.caseVertices() : null, cosmetics.caseLength());
         if (cosmetics.hasCharm()) {
-            renderer.drawCosmetic(cosmetics.charmVertices(), cosmetics.charmLength(), tmpPhone);
+            renderer.drawCosmetic(cosmetics.charmVertices(), cosmetics.charmLength(), tmpPhone, worldLight);
         }
+        logCameraRender(event, cameraPass, cameraPreview, updater, topDrawn, true, "drawn");
+    }
+
+    /**
+     * Debug log for the VR camera render path. During a nested camera pass every pipeline event is
+     * logged so the actual render pass sequence is visible. Outside that pass, preview frames log
+     * only when the state for a render pass changes, so the log does not slow rendering.
+     */
+    private void logCameraRender(RenderPipelineStageVREvent event, boolean cameraPass, boolean cameraPreview,
+                                 boolean updater, boolean topDrawn, boolean phoneDrawn, String reason) {
+        if (!DebugLog.enabled) {
+            return;
+        }
+        if (!cameraPass) {
+            if (!cameraPreview || event.getStage() != RenderPipelineStage.AFTER_TRANSLUCENT) {
+                return;
+            }
+        }
+        boolean selfieRender = VrBridge.isVrSelfiePassRenderActive();
+        String key = event.getStage() + "|" + event.getRenderPhase() + "|" + event.getRenderPass()
+                + "|" + cameraPreview + "|" + cameraPass + "|" + selfieRender + "|" + updater
+                + "|" + topDrawn + "|" + phoneDrawn + "|" + screenReady + "|" + reason;
+        if (!cameraPass) {
+            String previous = lastPreviewRenderLog.put(event.getRenderPass(), key);
+            if (key.equals(previous)) {
+                return;
+            }
+        }
+        DebugLog.log("VR-CAMERA-RENDER", "frame=" + frameSeq
+                + " stage=" + event.getStage()
+                + " phase=" + event.getRenderPhase()
+                + " pass=" + event.getRenderPass()
+                + " cameraPreview=" + cameraPreview
+                + " cameraPass=" + cameraPass
+                + " selfieRender=" + selfieRender
+                + " updater=" + updater
+                + " topDrawn=" + topDrawn
+                + " phoneDrawn=" + phoneDrawn
+                + " screenReady=" + screenReady
+                + " reason=" + reason);
     }
 
     private void shutdown() {
@@ -334,6 +421,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         if (!summoned && presence <= 0.0F && !sessionActive) {
             return;
         }
+        DebugLog.log("VR", "Shutdown summoned=" + summoned + " presence=" + presence + " sessionActive=" + sessionActive);
         PhoneUi ui = ThePhoneMod.ui();
         if (ui != null && ui.isTyping()) {
             ui.keyPressed(41, 0, 0);
@@ -343,6 +431,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         presence = 0.0F;
         repositionMode = false;
         dimFactor = 1.0F;
+        worldLight = 1.0F;
         lastFrameNs = 0L;
         screenReady = false;
         camera.updateActive(false);
@@ -363,6 +452,10 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         screenReady = false;
         overlay.active = false;
         overlay.pointerVisible = false;
+        overlay.pointerDown = false;
+        directEdge.reset();
+        directContactSource = 0;
+        activeTouchSource = 0;
     }
 
     // ------------------------------------------------------------ control sink
@@ -373,13 +466,10 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
             return;
         }
         if (!summoned) {
+            DebugLog.log("VR", "Summon phone");
             summoned = true;
             presence = Math.max(presence, 0.01F);
-            if (PhoneVrConfig.displayBehavior == PhoneVrConfig.DisplayBehavior.WAKE_ON_SUMMON) {
-                awake = true;
-            } else {
-                awake = true;
-            }
+            awake = true;
             lastInteractionNs = System.nanoTime();
             VrBridge.setForcePhoneOpen(true);
             updateEssentials(true);
@@ -393,6 +483,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         if (!summoned) {
             return;
         }
+        DebugLog.log("VR", "Put away phone");
         PhoneUi ui = ThePhoneMod.ui();
         if (ui != null && ui.isTyping()) {
             ui.keyPressed(41, 0, 0);
@@ -417,6 +508,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         }
         releaseInteraction();
         PhoneVrConfig.hand = PhoneVrConfig.hand.opposite();
+        DebugLog.log("VR", "Switch hand to " + PhoneVrConfig.hand);
         PhoneVrConfig.save();
         toast("Phone hand: " + (PhoneVrConfig.hand == PhoneVrConfig.HandSide.LEFT ? "LEFT" : "RIGHT"));
         if (PhoneVrConfig.haptics) {
@@ -435,6 +527,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         }
         releaseInteraction();
         repositionMode = !repositionMode;
+        DebugLog.log("VR", "Reposition mode " + (repositionMode ? "ON" : "OFF"));
         lastInteractionNs = System.nanoTime();
         toast(repositionMode ? "Reposition: drag screen (scroll = depth)" : "Reposition finished");
     }
@@ -444,6 +537,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         releaseInteraction();
         PhoneVrConfig.resetPosition();
         repositionMode = false;
+        DebugLog.log("VR", "Reset phone position");
         toast("Phone position reset");
     }
 
@@ -566,7 +660,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
             tmpVec.set(hmd.getPosition()).sub(tmpCamPos);
             tmpRot.set(hmd.getRotation());
             VrPhoneMath.headToView(tmpHead, tmpCamToView, tmpVec, tmpRot, pose.getWorldScale());
-            renderer.drawCosmetic(entry.vertices(), entry.length(), tmpHead);
+            renderer.drawCosmetic(entry.vertices(), entry.length(), tmpHead, worldLight);
         }
     }
 
@@ -755,8 +849,10 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         }
         lastInteractionNs = System.nanoTime();
         if (ui.cameraVideoOn()) {
-            ui.debugToggleRecording();
+            DebugLog.log("VR", "Shutter trigger: toggle recording");
+            ui.toggleRecording();
         } else {
+            DebugLog.log("VR", "Shutter trigger: take photo");
             Capture.takePhoto();
         }
         if (PhoneVrConfig.haptics) {
@@ -765,12 +861,16 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
     }
 
     private void triggerBinding(int index) {
+        if (index >= 0 && index < BIND_ACTIONS.length) {
+            DebugLog.log("VR", "Binding trigger: " + BIND_ACTIONS[index]);
+        }
         switch (index) {
             case 0 -> summon();
             case 1 -> putAway();
             case 2 -> switchHand();
-            case 3 -> resetPosition();
-            case 4 -> togglePhone();
+            case 3 -> toggleReposition();
+            case 4 -> resetPosition();
+            case 5 -> togglePhone();
             default -> {
             }
         }
@@ -812,7 +912,6 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         if (ui == null || McVersionClientUtils.screen() != null || !awake) {
             releaseInteraction();
             overlay.pointerVisible = false;
-            prevRawDown = false;
             prevTriggerDown = false;
             return;
         }
@@ -834,15 +933,82 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         tmpCamPos.set(cam.getPosition());
         tmpCamToView.set(cam.getRotation()).transpose();
 
+        PhoneVrConfig.InteractionMode mode = PhoneVrConfig.interactionMode;
+        boolean allowDirect = PhoneVrConfig.directInteraction
+                && mode != PhoneVrConfig.InteractionMode.CONTROLLER_RAY;
+        boolean allowRay = PhoneVrConfig.rayInteraction
+                && mode != PhoneVrConfig.InteractionMode.DIRECT_TOUCH;
+
         boolean have = false;
         float nx = 0.0F;
         float ny = 0.0F;
         boolean rawDown = false;
         boolean pressEdge = false;
-        float bestDistance = Float.MAX_VALUE;
+        boolean directPointer = false;
+        int pointerSrc = 0;
+        HandType pointerHand = interactType;
 
-        // Controller ray interaction.
-        if (PhoneVrConfig.rayInteraction) {
+        // Direct physical touch is preferred: real index fingertip, or a controller forward tip
+        // when no hand skeleton is available. The holding hand is excluded unless enabled.
+        if (allowDirect) {
+            HandType holdType = holdingHandType();
+            boolean allowHold = PhoneVrConfig.touchWithHoldingHand && holdType != interactType;
+            RawHands rawHands = localPlayer.getRawHands();
+            int primaryState = sampleDirectHand(interactController, interactType, pose, rawHands,
+                    phoneToView, profile, directEdge.isDown() && directContactSource == 1, touchOut);
+            int holdState = allowHold
+                    ? sampleDirectHand(holdingController(), holdType, pose, rawHands, phoneToView,
+                            profile, directEdge.isDown() && directContactSource == 2, altTouchOut)
+                    : 0;
+            int chosen = 0;
+            if (primaryState == 2 && holdState == 2) {
+                chosen = directContactSource == 2 ? 2 : 1;
+            } else if (primaryState == 2) {
+                chosen = 1;
+            } else if (holdState == 2) {
+                chosen = 2;
+            }
+            if (chosen != 0) {
+                float[] src = chosen == 1 ? touchOut : altTouchOut;
+                nx = src[0];
+                ny = src[1];
+                rawDown = true;
+                directPointer = true;
+                pointerSrc = chosen;
+                pointerHand = chosen == 1 ? interactType : holdType;
+                have = true;
+                if (directEdge.isDown() && directContactSource != chosen) {
+                    // The other hand started a new contact; end the old touch first.
+                    finishUiTouch(false);
+                    heldKey = null;
+                    overlay.pressedKey = "";
+                    directEdge.reset();
+                }
+                pressEdge = directEdge.update(true);
+                directContactSource = chosen;
+                activeTouchSource = chosen;
+            } else {
+                directEdge.update(false);
+                directContactSource = 0;
+                int hoverSrc = primaryState == 1 ? 1 : (holdState == 1 ? 2 : 0);
+                if (hoverSrc != 0) {
+                    float[] src = hoverSrc == 1 ? touchOut : altTouchOut;
+                    nx = src[0];
+                    ny = src[1];
+                    have = true;
+                    directPointer = true;
+                    pointerSrc = hoverSrc;
+                    pointerHand = hoverSrc == 1 ? interactType : holdType;
+                }
+            }
+        } else {
+            directEdge.reset();
+            directContactSource = 0;
+        }
+
+        // Controller ray: the only mode in Controller Ray, and a fallback in Hybrid when the direct
+        // hand is not near the screen.
+        if (allowRay && !have) {
             VRPose aim = pose.getHand(interactType);
             if (aim != null) {
                 tmpVec.set(aim.getPosition()).sub(tmpCamPos);
@@ -855,85 +1021,59 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
                     if (VrPhoneMath.intersectScreen(phoneToView, tmpRayOrigin, tmpRayDir,
                             tmpInv, tmpLocal, tmpVec2, hitOut)
                             && hitOut[2] <= MAX_RAY_DISTANCE) {
-                        nx = hitOut[0];
-                        ny = hitOut[1];
-                        bestDistance = hitOut[2];
+                        float sensitivity = Math.max(0.1F, PhoneVrConfig.sensitivity);
+                        nx = Math.max(-1.0F, Math.min(1.0F, hitOut[0] * sensitivity));
+                        ny = Math.max(-1.0F, Math.min(1.0F, hitOut[1] * sensitivity));
                         rawDown = triggerDown;
                         pressEdge = triggerDown && !prevTriggerDown;
                         have = true;
+                        directPointer = false;
+                        pointerSrc = 3;
+                        pointerHand = interactType;
                     }
                 }
             }
         }
-
-        // Optional hand-tracking finger interaction (only when a real hand skeleton is active).
-        if (PhoneVrConfig.directInteraction && PhoneVrConfig.handTracking) {
-            RawHands rawHands = localPlayer.getRawHands();
-            RawHand rawHand = rawHands.getHand(interactController);
-            boolean handSource = rawHands.isTracking() && rawHand != null && rawHand.isTracking()
-                    && rawHand.getDataSource() == VRHandDataSource.HAND
-                    && rawHand.getJoint(VRHandJointType.INDEX_TIP).isTracking();
-            if (handSource) {
-                VRPoseHands hands = pose.getHands();
-                if (hands.isActive()) {
-                    VRPoseHand trackedHand = hands.getHand(interactController);
-                    VRPose tip = trackedHand.isActive() ? trackedHand.getJoint(VRHandJointType.INDEX_TIP) : null;
-                    if (tip != null) {
-                        tmpVec.set(tip.getPosition()).sub(tmpCamPos);
-                        tmpVec2.set(tmpVec);
-                        tmpCamToView.transformPosition(tmpVec);
-                        float dist = tmpVec2.length();
-                        tmpInv.set(phoneToView).invert();
-                        tmpLocal.set(tmpVec);
-                        tmpInv.transformPosition(tmpLocal);
-                        if (Math.abs(tmpLocal.x) <= PhoneSpec.SCREEN_HALF_W + 0.012F
-                                && Math.abs(tmpLocal.y) <= PhoneSpec.SCREEN_HALF_H + 0.012F
-                                && tmpLocal.z >= PhoneSpec.SCREEN_Z - 0.010F
-                                && tmpLocal.z <= PhoneSpec.SCREEN_Z + 0.038F) {
-                            float cnx = Math.max(-1.0F, Math.min(1.0F, tmpLocal.x / PhoneSpec.SCREEN_HALF_W));
-                            float cny = Math.max(-1.0F, Math.min(1.0F, tmpLocal.y / PhoneSpec.SCREEN_HALF_H));
-                            if (!have || dist <= bestDistance + 0.06F) {
-                                nx = cnx;
-                                ny = cny;
-                                bestDistance = dist;
-                                rawDown = tmpLocal.z <= PhoneSpec.SCREEN_Z + 0.011F;
-                                pressEdge = rawDown && !prevRawDown;
-                                have = true;
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        prevTriggerDown = triggerDown;
 
         boolean pointerAllowed = presence > 0.35F && have;
         // Give Visor overlays a chance to release focus first: if another overlay currently has
-        // focus on the interacting hand, clear it and skip touch for this frame so the press
+        // focus on the touching hand, clear it and skip touch for this frame so the press
         // cannot activate both the overlay and the phone.
-        if (pointerAllowed && cursor.isHandFocused(interactType, false)) {
-            cursor.clearFocus(interactType);
+        if (pointerAllowed && cursor.isHandFocused(pointerHand, false)) {
+            cursor.clearFocus(pointerHand);
             pointerAllowed = false;
         }
         if (!pointerAllowed) {
-            if (uiTouchActive && !triggerDown) {
-                finishUiTouch();
-            }
+            finishUiTouch(false);
             if (heldKey != null) {
                 heldKey = null;
                 overlay.pressedKey = "";
             }
             overlay.pointerVisible = false;
-            prevRawDown = false;
-            prevTriggerDown = triggerDown;
+            overlay.pointerDown = false;
+            directEdge.reset();
+            directContactSource = 0;
+            activeTouchSource = 0;
             scrollCooldown = Math.max(0.0F, scrollCooldown - 0.016F);
             return;
         }
 
         // The phone display is the focused element for this hand; keep Visor overlays unfocused.
-        cursor.clearFocus(interactType);
+        cursor.clearFocus(pointerHand);
         overlay.pointerVisible = true;
         overlay.pointerNx = nx;
         overlay.pointerNy = ny;
+        overlay.pointerDown = rawDown;
+        overlay.pointerDirect = directPointer;
+
+        if (uiTouchActive && activeTouchSource != pointerSrc) {
+            finishUiTouch(false);
+        }
+        if (heldKey != null && activeTouchSource != pointerSrc) {
+            heldKey = null;
+            overlay.pressedKey = "";
+        }
 
         float sx = (nx + 1.0F) * 0.5F;
         float topY = (1.0F - ny) * 0.5F;
@@ -946,18 +1086,19 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         }
 
         if (uiTouchActive) {
-            // Continue an in-progress PhoneLink touch/drag, independent of pointer leaving screen.
+            // Continue an in-progress PhoneLink touch/drag while contact holds.
             if (rawDown) {
                 float px = VrPhoneMath.uiX(nx, uiW);
                 float py = VrPhoneMath.uiY(ny, uiH);
                 if (Math.abs(px - lastUiPX) > 0.3F || Math.abs(py - lastUiPY) > 0.3F) {
+                    DebugLog.log("VR-TOUCH", "drag x=" + px + " y=" + py);
                     ui.mouseDragged(px, py, 0);
                     lastUiPX = px;
                     lastUiPY = py;
                     lastInteractionNs = System.nanoTime();
                 }
             } else {
-                finishUiTouch();
+                finishUiTouch(true);
             }
         } else if (repositionMode) {
             handleRepositionDrag(rawDown && have, nx, ny, input, interactType);
@@ -973,7 +1114,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
                         backspaceRepeatTimer -= 0.016F;
                         if (backspaceRepeatTimer <= 0.0F) {
                             backspaceRepeatTimer = 0.07F;
-                            executeKey(heldKey, ui, true);
+                            executeKey(heldKey, ui, true, pointerHand);
                         }
                     }
                 } else {
@@ -983,26 +1124,32 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
             }
         } else if (rawDown && pressEdge) {
             lastInteractionNs = System.nanoTime();
+            activeTouchSource = pointerSrc;
             if (inKeyboard) {
                 Key key = PhoneVrKeyboard.hit(overlay.symbols, sx, topY);
                 if (key != null) {
                     heldKey = key;
                     overlay.pressedKey = key.id;
                     backspaceRepeatTimer = 0.45F;
-                    executeKey(key, ui, false);
+                    overlay.triggerPulse(nx, ny);
+                    executeKey(key, ui, false, pointerHand);
                 }
             } else {
-                lastUiPX = VrPhoneMath.uiX(nx, uiW);
-                lastUiPY = VrPhoneMath.uiY(ny, uiH);
+                touchStartUiX = VrPhoneMath.uiX(nx, uiW);
+                touchStartUiY = VrPhoneMath.uiY(ny, uiH);
+                touchStartInKeyboard = false;
+                lastUiPX = touchStartUiX;
+                lastUiPY = touchStartUiY;
+                DebugLog.log("VR-TOUCH", "press x=" + lastUiPX + " y=" + lastUiPY + " source=" + pointerSrc);
                 ui.mouseClicked(lastUiPX, lastUiPY, 0);
                 uiTouchActive = true;
-                if (PhoneVrConfig.haptics) {
-                    haptic(interactType, 0.035F);
-                }
+                overlay.triggerPulse(nx, ny);
+                haptic(pointerHand, 0.035F);
             }
         }
-        prevRawDown = rawDown;
-        prevTriggerDown = triggerDown;
+        if (!uiTouchActive && heldKey == null) {
+            activeTouchSource = 0;
+        }
 
         // Thumbstick scrolling while pointing at the display.
         if (heldKey == null && !repositionMode && !uiTouchActive) {
@@ -1011,6 +1158,7 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
                 float y = scroll.getState().y;
                 if (Math.abs(y) > 0.65F) {
                     double amount = y > 0.0F ? 1.0 : -1.0;
+                    DebugLog.log("VR-TOUCH", "scroll amount=" + amount);
                     ui.mouseScrolled(amount);
                     scrollCooldown = 0.08F;
                     lastInteractionNs = System.nanoTime();
@@ -1022,11 +1170,91 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         }
     }
 
+    /**
+     * Samples one direct-touch hand. Returns 2 for contact, 1 for hover near the screen and 0 for
+     * nothing. Uses the tracked index fingertip when Visor reports a real hand skeleton; otherwise
+     * emulates a fingertip from the tracked controller's forward touch point. Never uses a ray.
+     */
+    private int sampleDirectHand(ControllerType controller, HandType handType, VRPlayerPoseClient pose,
+                                 RawHands rawHands, Matrix4f phoneToView, VRInteractionProfile profile,
+                                 boolean held, float[] out) {
+        if (pose == null) {
+            return 0;
+        }
+        RawHand rawHand = rawHands == null ? null : rawHands.getHand(controller);
+        float radius;
+        if (PhoneVrConfig.handTracking && rawHands != null && rawHands.isTracking()
+                && rawHand != null && rawHand.isTracking()
+                && rawHand.getDataSource() == VRHandDataSource.HAND) {
+            RawHandJoint rawJoint = rawHand.getJoint(VRHandJointType.INDEX_TIP);
+            if (rawJoint == null || !rawJoint.isTracking()) {
+                return 0;
+            }
+            VRPoseHands hands = pose.getHands();
+            if (hands == null || !hands.isActive()) {
+                return 0;
+            }
+            VRPoseHand tracked = hands.getHand(controller);
+            if (tracked == null || !tracked.isActive()) {
+                return 0;
+            }
+            VRPose tip = tracked.getJoint(VRHandJointType.INDEX_TIP);
+            if (tip == null) {
+                return 0;
+            }
+            tmpVec.set(tip.getPosition()).sub(tmpCamPos);
+            tmpCamToView.transformPosition(tmpVec);
+            float r = rawJoint.getRadius();
+            radius = Float.isFinite(r) && r > 0.002F && r < 0.03F
+                    ? r : PhoneVrTouch.DEFAULT_FINGER_RADIUS;
+        } else {
+            if (profile == null) {
+                return 0;
+            }
+            // Losing controller tracking must not leave a stale contact point on the screen.
+            if (rawHands != null && rawHand != null && !rawHand.isTracking()) {
+                return 0;
+            }
+            VRPose aim = pose.getHand(handType);
+            if (aim == null) {
+                return 0;
+            }
+            Vector3fc position = aim.getPosition();
+            Vector3fc direction = aim.getDirection();
+            if (position == null || direction == null) {
+                return 0;
+            }
+            if (!Float.isFinite(position.x()) || !Float.isFinite(position.y()) || !Float.isFinite(position.z())
+                    || !Float.isFinite(direction.x()) || !Float.isFinite(direction.y()) || !Float.isFinite(direction.z())) {
+                return 0;
+            }
+            if (direction.lengthSquared() < 0.25F) {
+                return 0;
+            }
+            tmpVec2.set(position).sub(tmpCamPos);
+            tmpCamToView.transformPosition(tmpVec2);
+            tmpTipDir.set(direction);
+            tmpCamToView.transformDirection(tmpTipDir);
+            PhoneVrTouch.tipPoint(tmpVec2, tmpTipDir, PhoneVrTouch.CONTROLLER_TIP_OFFSET, tmpVec);
+            radius = PhoneVrTouch.CONTROLLER_TIP_RADIUS;
+        }
+        if (PhoneVrTouch.contact(phoneToView, tmpVec, radius, held, touchInv, touchLocal, out)) {
+            return 2;
+        }
+        if (PhoneVrTouch.hover(phoneToView, tmpVec, radius, touchInv, touchLocal, hoverOut)) {
+            out[0] = hoverOut[0];
+            out[1] = hoverOut[1];
+            return 1;
+        }
+        return 0;
+    }
+
     private void handleRepositionDrag(boolean down, float nx, float ny,
                                       VRInputManager input, HandType interactType) {
         scrollCooldown = Math.max(0.0F, scrollCooldown - 0.016F);
         if (down) {
             if (!repositionDragActive) {
+                DebugLog.log("VR", "Reposition drag started");
                 repositionDragActive = true;
                 lastRepositionNx = nx;
                 lastRepositionNy = ny;
@@ -1051,22 +1279,46 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
             }
         } else if (repositionDragActive) {
             repositionDragActive = false;
+            DebugLog.log("VR", "Reposition drag ended: offset=" + PhoneVrConfig.gripOffsetX
+                    + "," + PhoneVrConfig.gripOffsetY + "," + PhoneVrConfig.gripOffsetZ);
             PhoneVrConfig.save();
             toast("Phone reposition saved");
         }
     }
 
-    private void finishUiTouch() {
-        if (uiTouchActive) {
-            PhoneUi ui = ThePhoneMod.ui();
-            if (ui != null) {
-                ui.mouseReleased(lastUiPX, lastUiPY, 0);
-            }
-            uiTouchActive = false;
+    private void finishUiTouch(boolean gestureEnded) {
+        if (!uiTouchActive) {
+            return;
         }
+        PhoneUi ui = ThePhoneMod.ui();
+        boolean handled = false;
+        if (ui != null) {
+            handled = ui.mouseReleased(lastUiPX, lastUiPY, 0);
+        }
+        DebugLog.log("VR-TOUCH", "release x=" + lastUiPX + " y=" + lastUiPY + " handled=" + handled);
+        uiTouchActive = false;
+        // Direct-touch swipe fallback for long lists: the host UI handles its own page swipes on
+        // release; if it did not consume a clear vertical drag, convert it to wheel scrolling.
+        if (gestureEnded && !handled && ui != null && !repositionMode && !touchStartInKeyboard
+                && uiW > 0 && uiH > 0) {
+            float dx = lastUiPX - touchStartUiX;
+            float dy = lastUiPY - touchStartUiY;
+            float minTravel = Math.max(16.0F, uiH * 0.05F);
+            if (Math.abs(dy) > minTravel && Math.abs(dy) > Math.abs(dx) * 1.5F) {
+                int notches = Math.max(1, Math.min(8,
+                        Math.round(Math.abs(dy) / Math.max(8.0F, uiH * 0.08F))));
+                double amount = dy > 0.0F ? 1.0 : -1.0;
+                for (int i = 0; i < notches; i++) {
+                    ui.mouseScrolled(amount);
+                }
+                lastInteractionNs = System.nanoTime();
+            }
+        }
+        activeTouchSource = 0;
     }
 
-    private void executeKey(Key key, PhoneUi ui, boolean repeat) {
+    private void executeKey(Key key, PhoneUi ui, boolean repeat, HandType hand) {
+        DebugLog.log("VR-KEY", "key=" + key.id + " action=" + key.action + " repeat=" + repeat);
         lastInteractionNs = System.nanoTime();
         switch (key.action) {
             case PhoneVrKeyboard.ACTION_CHAR -> ui.charTyped(
@@ -1088,26 +1340,38 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
             default -> {
             }
         }
-        if (!repeat && PhoneVrConfig.haptics) {
-            haptic(interactingHandType(), 0.025F);
+        if (!repeat) {
+            haptic(hand, 0.025F);
         }
     }
 
     private void releaseInteraction() {
         if (uiTouchActive) {
-            finishUiTouch();
+            finishUiTouch(false);
         }
         heldKey = null;
         overlay.pressedKey = "";
+        overlay.pointerDown = false;
+        overlay.pointerDirect = false;
+        overlay.touchPulse = 0.0F;
         repositionDragActive = false;
-        prevRawDown = false;
         prevTriggerDown = false;
         prevHoldingTrigger = false;
+        directEdge.reset();
+        directContactSource = 0;
+        activeTouchSource = 0;
     }
 
     private void haptic(HandType hand, float seconds) {
+        if (!PhoneVrConfig.haptics) {
+            return;
+        }
+        float strength = Math.max(0.0F, Math.min(1.0F, PhoneVrConfig.hapticStrength));
+        if (strength <= 0.01F) {
+            return;
+        }
         try {
-            VisorAPI.client().getInputManager().triggerHapticPulse(hand, seconds);
+            VisorAPI.client().getInputManager().triggerHapticPulse(hand, 160.0F, strength, seconds);
         } catch (Throwable ignored) {
         }
     }
@@ -1140,14 +1404,14 @@ public final class PhoneVrRuntime implements VREventListener, VrControlSink {
         }
         try {
             Compat.renderPhoneScreen(uiW, uiH, screenConsumer);
-            screenReady = Compat.phoneScreenReady();
+            screenReady = PhoneScreenTexture.ready();
             if (screenReady) {
                 RenderTarget target = PhoneScreenTexture.target();
                 if (target != null && target.width > 0 && target.height > 0) {
-                    Minecraft mc = Minecraft.getInstance();
-                    int scale = Math.max(1, mc.getWindow().getGuiScale());
-                    u1 = clamp01((float) uiW * scale / target.width);
-                    v1 = clamp01((float) uiH * scale / target.height);
+                    // The extension scales the UI into the full 1:2 target, so the texture UVs
+                    // cover the whole display in both VR eyes and flat mode.
+                    u1 = 1.0F;
+                    v1 = 1.0F;
                 }
             }
         } catch (Throwable t) {

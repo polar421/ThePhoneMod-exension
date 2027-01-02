@@ -27,8 +27,8 @@ public final class VrBridge {
         /** Called when PhoneLink finishes its selfie/camera render pass. */
         void endPass();
 
-        /** Called while the camera screenshot of the clean pass is taken. */
-        void grab();
+        /** Called when the camera preview is dragged in VR (same UI-pixel deltas as look()). */
+        void look(double dx, double dy);
 
         /** Called when the shutter button asks for a photo. */
         void photoRequested();
@@ -87,7 +87,7 @@ public final class VrBridge {
         vrCameraPreviewActive = active;
     }
 
-    /** True while the extra clean camera pass is rendering, so the 3D phone is hidden in it. */
+    /** True while the nested camera render pass is rendering. */
     public static boolean isVrCameraPassActive() {
         return vrCameraPassActive;
     }
@@ -126,10 +126,10 @@ public final class VrBridge {
         }
     }
 
-    public static void vrCameraGrab() {
+    public static void vrCameraLook(double dx, double dy) {
         CameraBridge bridge = cameraBridge;
         if (bridge != null) {
-            bridge.grab();
+            bridge.look(dx, dy);
         }
     }
 

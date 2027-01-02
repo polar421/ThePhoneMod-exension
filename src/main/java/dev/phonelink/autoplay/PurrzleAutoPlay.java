@@ -13,6 +13,7 @@ public final class PurrzleAutoPlay {
     private static final long SAVE_INTERVAL_MS = 1000L;
 
     private static CatGrid grid;
+    private static CatGrid stageGrid;
     private static CatGrid completedGrid;
     private static CatGrid redoGrid;
     private static boolean attemptActive;
@@ -27,6 +28,15 @@ public final class PurrzleAutoPlay {
 
     public static int runCount() {
         return runCount;
+    }
+
+    /** Remembers the CatGrid of the active Purrzle stage so the panel and tick handler can see it. */
+    public static void noteActiveGrid(CatGrid p) {
+        stageGrid = p;
+    }
+
+    public static CatGrid currentGrid() {
+        return stageGrid;
     }
 
     public static long completionTimeMs(CatGrid p, long nowMs) {
@@ -69,6 +79,7 @@ public final class PurrzleAutoPlay {
         AutoPlayConfig.puzzlesStarted++;
         attemptActive = true;
         markDirty();
+        DebugLog.log("EXT-AUTOPLAY", "Purrzle started level=" + p.level + " started=" + AutoPlayConfig.puzzlesStarted);
         return true;
     }
 
@@ -98,6 +109,7 @@ public final class PurrzleAutoPlay {
             return ACTION_NONE;
         }
         redoGrid = p;
+        DebugLog.log("EXT-AUTOPLAY", "Purrzle auto redo requested level=" + p.level);
         return ACTION_REDO;
     }
 
@@ -118,12 +130,14 @@ public final class PurrzleAutoPlay {
                 completionSeen = false;
                 recordSolved(p, nowMs);
                 attemptActive = false;
+                DebugLog.log("EXT-AUTOPLAY", "Purrzle solved level=" + p.level);
                 return true;
             }
             if (attemptActive && grid == p && !p.solved()) {
                 recordFailed();
                 attemptActive = false;
             }
+            DebugLog.log("EXT-AUTOPLAY", "Purrzle solve failed level=" + p.level);
             return false;
         } finally {
             solving = false;
@@ -160,7 +174,7 @@ public final class PurrzleAutoPlay {
             Object ui = ThePhoneMod.ui();
             boolean open = Compat.phoneOpen();
             String app = ui == null ? "" : MixinReflect.enumName(ui, "app");
-            CatGrid p = ui == null ? null : (CatGrid) MixinReflect.objectField(ui, "catGrid");
+            CatGrid p = stageGrid;
             boolean active = AutoPlay.enabled() && open && "PURRZLE".equals(app) && p != null;
             if (!active) {
                 onInactive(p, now);
@@ -192,6 +206,7 @@ public final class PurrzleAutoPlay {
 
     private static void resetState() {
         grid = null;
+        stageGrid = null;
         attemptActive = false;
         completionSeen = false;
         redoGrid = null;
@@ -227,6 +242,7 @@ public final class PurrzleAutoPlay {
     private static void recordFailed() {
         AutoPlayConfig.puzzlesFailed++;
         markDirty();
+        DebugLog.log("EXT-AUTOPLAY", "Purrzle attempt failed; total failed=" + AutoPlayConfig.puzzlesFailed);
     }
 
     private static void markDirty() {

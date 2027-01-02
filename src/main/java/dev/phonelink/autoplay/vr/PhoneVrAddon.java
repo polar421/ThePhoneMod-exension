@@ -1,5 +1,6 @@
 package dev.phonelink.autoplay.vr;
 
+import dev.phonelink.autoplay.DebugLog;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
@@ -23,6 +24,9 @@ public final class PhoneVrAddon implements VisorAddon {
         VisorAPI.eventBus().registerListener(this, runtime);
         PhoneVrConfig.load();
         LOG.info("The Phone Mod VR addon loaded (handheld smartphone available in VR)");
+        DebugLog.log("VR", "VR addon loaded (enabled=" + PhoneVrConfig.enabled
+                + " hand=" + PhoneVrConfig.hand
+                + " mode=" + PhoneVrConfig.interactionMode + ")");
     }
 
     @Override
@@ -32,7 +36,7 @@ public final class PhoneVrAddon implements VisorAddon {
 
     @Override
     public @NotNull Component getAddonName() {
-        return Component.literal("The Phone Mod VR");
+        return Component.literal("ThePhoneMod-extension");
     }
 
     @Override

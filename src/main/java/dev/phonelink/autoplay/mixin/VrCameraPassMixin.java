@@ -8,9 +8,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Lets the VR camera controller use PhoneLink's clean camera render pass (the same nested pass
+ * Lets the VR camera controller use PhoneLink's nested camera render pass (the same pass
  * PhoneLink uses for selfies) for both previews and photos, including the normal rear camera.
- * While that pass runs, the 3D phone is hidden, so previews and photos never show the phone.
+ * The 3D phone stays visible in that pass, so it does not flicker and photos include it.
  */
 @Mixin(targets = "dev.thephonemod.media.Capture")
 abstract class VrCameraPassMixin {
@@ -40,9 +40,18 @@ abstract class VrCameraPassMixin {
         VrBridge.vrCameraPassEnd();
     }
 
-    @Inject(method = "onSelfieRendered", at = @At("RETURN"))
-    private static void phonelinkVr$grabCameraFrame(CallbackInfo ci) {
-        VrBridge.vrCameraGrab();
+    /**
+     * While the VR camera app is open, only the nested camera pass may write the preview image.
+     * The normal world pass uses a different camera view for selfie and another render target for
+     * rear views, so letting it call live() on the normal frame makes the preview alternate
+     * between two views (flicker). The nested pass (selfiePass) still calls live() itself.
+     */
+    @Inject(method = "onWorldDrawn", at = @At("HEAD"), cancellable = true)
+    private static void phonelinkVr$skipNormalCameraLive(CallbackInfo ci) {
+        if (VrBridge.isVrCameraPreviewActive()
+                && !dev.thephonemod.media.Capture.selfiePass) {
+            ci.cancel();
+        }
     }
 
     @Inject(method = "takePhoto", at = @At("HEAD"))

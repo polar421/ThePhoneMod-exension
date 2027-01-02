@@ -18,6 +18,10 @@ public final class PhoneVrOverlay {
     public volatile float pointerNy;
     public volatile boolean pointerVisible;
     public volatile boolean pointerDown;
+    public volatile boolean pointerDirect;
+    public volatile float touchPulse;
+    public volatile float pulseNx;
+    public volatile float pulseNy;
 
     public void clear() {
         active = false;
@@ -27,6 +31,24 @@ public final class PhoneVrOverlay {
         pressedKey = "";
         pointerVisible = false;
         pointerDown = false;
+        pointerDirect = false;
+        touchPulse = 0.0F;
+        pulseNx = 0.0F;
+        pulseNy = 0.0F;
+    }
+
+    /** Starts the short screen ripple at an accepted touch position. */
+    public void triggerPulse(float nx, float ny) {
+        pulseNx = Math.max(-1.0F, Math.min(1.0F, nx));
+        pulseNy = Math.max(-1.0F, Math.min(1.0F, ny));
+        touchPulse = 1.0F;
+    }
+
+    /** Fades the touch ripple over time. Called once per frame with frame delta seconds. */
+    public void tick(float dt) {
+        if (touchPulse > 0.0F) {
+            touchPulse = Math.max(0.0F, touchPulse - Math.max(0.0F, dt) * 5.0F);
+        }
     }
 
     public static void paint(Gfx g, int width, int height) {
@@ -40,10 +62,24 @@ public final class PhoneVrOverlay {
         if (o.pointerVisible) {
             int px = Math.round((o.pointerNx + 1.0F) * 0.5F * width);
             int py = Math.round((1.0F - o.pointerNy) * 0.5F * height);
-            int r = o.pointerDown ? 5 : 4;
-            int outer = o.pointerDown ? 0xCC7FB6FF : 0xCC000000;
-            circle(g, px, py, r, outer);
-            circle(g, px, py, Math.max(1, r - 2), 0xFFFFFFFF);
+            if (o.touchPulse > 0.0F) {
+                int ppx = Math.round((o.pulseNx + 1.0F) * 0.5F * width);
+                int ppy = Math.round((1.0F - o.pulseNy) * 0.5F * height);
+                int radius = 5 + Math.round((1.0F - o.touchPulse) * 11.0F);
+                int alpha = Math.max(0, Math.min(255, Math.round(o.touchPulse * 120.0F)));
+                circle(g, ppx, ppy, radius, (alpha << 24) | 0x7FB6FF);
+            }
+            if (o.pointerDirect) {
+                int r = o.pointerDown ? 5 : 4;
+                circle(g, px, py, r + 1, 0xCC000000);
+                circle(g, px, py, r, o.pointerDown ? 0xFF7FB6FF : 0xCCFFFFFF);
+                circle(g, px, py, Math.max(1, r - 2), o.pointerDown ? 0xFFFFFFFF : 0x99222A36);
+            } else {
+                int r = o.pointerDown ? 5 : 4;
+                int outer = o.pointerDown ? 0xCC7FB6FF : 0xCC000000;
+                circle(g, px, py, r, outer);
+                circle(g, px, py, Math.max(1, r - 2), 0xFFFFFFFF);
+            }
         }
     }
 

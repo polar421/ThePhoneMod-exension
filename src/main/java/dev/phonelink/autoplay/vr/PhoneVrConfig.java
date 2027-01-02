@@ -1,5 +1,6 @@
 package dev.phonelink.autoplay.vr;
 
+import dev.phonelink.autoplay.DebugLog;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
@@ -68,6 +69,72 @@ public final class PhoneVrConfig {
         }
     }
 
+    public enum InteractionMode {
+        DIRECT_TOUCH("Direct Touch"),
+        CONTROLLER_RAY("Controller Ray"),
+        HYBRID("Hybrid");
+
+        public final String label;
+
+        InteractionMode(String label) {
+            this.label = label;
+        }
+    }
+
+    /** Phone display resolutions. The physical phone screen is exactly 1:2 (width:height). */
+    public enum DisplayResolution {
+        LOW("Low", 384, 768),
+        MEDIUM("Medium", 576, 1152),
+        HIGH("High", 768, 1536),
+        ULTRA("Ultra", 1152, 2304),
+        CUSTOM("Custom", 0, 0);
+
+        public final String label;
+        public final int width;
+        public final int height;
+
+        DisplayResolution(String label, int width, int height) {
+            this.label = label;
+            this.width = width;
+            this.height = height;
+        }
+    }
+
+    public enum DisplayFilter {
+        LINEAR("Smooth (linear)"),
+        NEAREST("Crisp (nearest)");
+
+        public final String label;
+
+        DisplayFilter(String label) {
+            this.label = label;
+        }
+    }
+
+    public enum DisplayAntiAliasing {
+        OFF("Off", 1),
+        SSAA_2X("2x SSAA", 2);
+
+        public final String label;
+        public final int factor;
+
+        DisplayAntiAliasing(String label, int factor) {
+            this.label = label;
+            this.factor = factor;
+        }
+    }
+
+    public enum DisplayResolutionMode {
+        STABLE("Stable quality"),
+        DYNAMIC("Dynamic resolution");
+
+        public final String label;
+
+        DisplayResolutionMode(String label) {
+            this.label = label;
+        }
+    }
+
     // Hand settings
     public static HandSide hand = HandSide.LEFT;
     public static float gripOffsetX = 0.006F;
@@ -88,14 +155,34 @@ public final class PhoneVrConfig {
     public static DisplayBehavior displayBehavior = DisplayBehavior.WAKE_ON_SUMMON;
     public static int autoDimSeconds = 0;
 
+    // Shared flat/VR display quality (one authoritative set, saved in vr.properties).
+    public static DisplayResolution displayResolution = DisplayResolution.HIGH;
+    public static int displayCustomWidth = 768;
+    public static int displayCustomHeight = 1536;
+    public static float displayRenderScale = 1.0F;
+    public static DisplayFilter displayFilter = DisplayFilter.LINEAR;
+    public static DisplayAntiAliasing displayAntiAliasing = DisplayAntiAliasing.OFF;
+    public static DisplayResolutionMode displayResolutionMode = DisplayResolutionMode.STABLE;
+
     // Interaction
+    public static InteractionMode interactionMode = InteractionMode.DIRECT_TOUCH;
     public static boolean rayInteraction = true;
     public static boolean directInteraction = true;
     public static boolean handTracking = true;
+    public static boolean touchWithHoldingHand = false;
     public static boolean haptics = true;
     public static float sensitivity = 1.0F;
+    public static float hapticStrength = 1.0F;
     public static boolean suspendOffhandInventory = true;
     public static boolean showHoldingHand = false;
+
+    // Camera tracking
+    public static boolean rearCameraHeadTracking = true;
+    public static boolean selfieCameraPhoneTracking = true;
+
+    // VR performance
+    public static int cameraPassFps = 15;
+    public static int cameraPreviewFps = 20;
 
     // Controller bindings; blank means "use the default for the active controller profile".
     public static String bindSummon = "";
@@ -153,19 +240,39 @@ public final class PhoneVrConfig {
         brightness = 0.90F;
         displayBehavior = DisplayBehavior.WAKE_ON_SUMMON;
         autoDimSeconds = 0;
+        resetDisplayDefaults();
+        interactionMode = InteractionMode.DIRECT_TOUCH;
         rayInteraction = true;
         directInteraction = true;
         handTracking = true;
+        touchWithHoldingHand = false;
         haptics = true;
         sensitivity = 1.0F;
+        hapticStrength = 1.0F;
         suspendOffhandInventory = true;
         showHoldingHand = false;
+        rearCameraHeadTracking = true;
+        selfieCameraPhoneTracking = true;
+        cameraPassFps = 15;
+        cameraPreviewFps = 20;
         bindSummon = "";
         bindPutAway = "";
         bindSwitchHand = "";
         bindReposition = "";
         bindReset = "";
         bindToggle = "";
+    }
+
+    /** Restores only the shared display-quality settings to their defaults. */
+    public static void resetDisplayDefaults() {
+        brightness = 0.90F;
+        displayResolution = DisplayResolution.HIGH;
+        displayCustomWidth = 768;
+        displayCustomHeight = 1536;
+        displayRenderScale = 1.0F;
+        displayFilter = DisplayFilter.LINEAR;
+        displayAntiAliasing = DisplayAntiAliasing.OFF;
+        displayResolutionMode = DisplayResolutionMode.STABLE;
     }
 
     public static void resetPosition() {
@@ -186,6 +293,12 @@ public final class PhoneVrConfig {
             return;
         }
         saveTo(path);
+        DebugLog.log("VR-CONFIG", "Saved rev=" + revision + " enabled=" + enabled
+                + " hand=" + hand + " mode=" + interactionMode + " scale=" + scale
+                                + " brightness=" + brightness
+                + " display=" + displayResolution + "@" + displayRenderScale
+                + " passFps=" + cameraPassFps
+                + " previewFps=" + cameraPreviewFps);
     }
 
     public static void saveTo(Path path) {
@@ -227,6 +340,28 @@ public final class PhoneVrConfig {
     public static Properties toProperties() {
         Properties p = new Properties();
         p.setProperty("hand", hand.name());
+        p.setProperty("phone.enabled", Boolean.toString(enabled));
+        // Shared fields
+        p.setProperty("interaction.mode", interactionMode.name());
+        p.setProperty("interaction.ray", Boolean.toString(rayInteraction));
+        p.setProperty("interaction.direct", Boolean.toString(directInteraction));
+        p.setProperty("interaction.handTracking", Boolean.toString(handTracking));
+        p.setProperty("interaction.holdHandTouch", Boolean.toString(touchWithHoldingHand));
+        p.setProperty("interaction.haptics", Boolean.toString(haptics));
+        p.setProperty("interaction.sensitivity", fmt(sensitivity));
+        p.setProperty("interaction.hapticStrength", fmt(hapticStrength));
+        p.setProperty("compat.suspendOffhandInventory", Boolean.toString(suspendOffhandInventory));
+        p.setProperty("hand.showWhileOpen", Boolean.toString(showHoldingHand));
+        p.setProperty("camera.rearHeadTracking", Boolean.toString(rearCameraHeadTracking));
+        p.setProperty("camera.selfiePhoneTracking", Boolean.toString(selfieCameraPhoneTracking));
+        p.setProperty("performance.cameraPassFps", Integer.toString(cameraPassFps));
+        p.setProperty("performance.cameraPreviewFps", Integer.toString(cameraPreviewFps));
+        p.setProperty("binding.summon", bindSummon);
+        p.setProperty("binding.putAway", bindPutAway);
+        p.setProperty("binding.switchHand", bindSwitchHand);
+        p.setProperty("binding.reposition", bindReposition);
+        p.setProperty("binding.reset", bindReset);
+        p.setProperty("binding.toggle", bindToggle);
         p.setProperty("grip.offset.x", fmt(gripOffsetX));
         p.setProperty("grip.offset.y", fmt(gripOffsetY));
         p.setProperty("grip.offset.z", fmt(gripOffsetZ));
@@ -234,57 +369,65 @@ public final class PhoneVrConfig {
         p.setProperty("grip.rotation.y", fmt(gripRotY));
         p.setProperty("grip.rotation.z", fmt(gripRotZ));
         p.setProperty("phone.scale", fmt(scale));
-        p.setProperty("phone.enabled", Boolean.toString(enabled));
         p.setProperty("appearance", appearance.name());
         p.setProperty("case", caseStyle.name());
         p.setProperty("screen.brightness", fmt(brightness));
         p.setProperty("display.behavior", displayBehavior.name());
         p.setProperty("display.autoDimSeconds", Integer.toString(autoDimSeconds));
-        p.setProperty("interaction.ray", Boolean.toString(rayInteraction));
-        p.setProperty("interaction.direct", Boolean.toString(directInteraction));
-        p.setProperty("interaction.handTracking", Boolean.toString(handTracking));
-        p.setProperty("interaction.haptics", Boolean.toString(haptics));
-        p.setProperty("interaction.sensitivity", fmt(sensitivity));
-        p.setProperty("compat.suspendOffhandInventory", Boolean.toString(suspendOffhandInventory));
-        p.setProperty("hand.showWhileOpen", Boolean.toString(showHoldingHand));
-        p.setProperty("binding.summon", bindSummon);
-        p.setProperty("binding.putAway", bindPutAway);
-        p.setProperty("binding.switchHand", bindSwitchHand);
-        p.setProperty("binding.reposition", bindReposition);
-        p.setProperty("binding.reset", bindReset);
-        p.setProperty("binding.toggle", bindToggle);
+        p.setProperty("screen.resolution", displayResolution.name());
+        p.setProperty("screen.customWidth", Integer.toString(displayCustomWidth));
+        p.setProperty("screen.customHeight", Integer.toString(displayCustomHeight));
+        p.setProperty("screen.renderScale", fmt(displayRenderScale));
+        p.setProperty("screen.filter", displayFilter.name());
+        p.setProperty("screen.antiAliasing", displayAntiAliasing.name());
+        p.setProperty("screen.resolutionMode", displayResolutionMode.name());
         return p;
     }
 
     public static void apply(Properties p) {
         resetDefaults();
+        // Shared fields
         enabled = parseBool(p, "phone.enabled", true);
         hand = parseEnum(p.getProperty("hand"), HandSide.class, HandSide.LEFT);
-        gripOffsetX = clampFloat(p, "grip.offset.x", 0.006F, -0.25F, 0.25F);
-        gripOffsetY = clampFloat(p, "grip.offset.y", 0.030F, -0.25F, 0.25F);
-        gripOffsetZ = clampFloat(p, "grip.offset.z", -0.020F, -0.25F, 0.25F);
-        gripRotX = clampFloat(p, "grip.rotation.x", -22.0F, -180.0F, 180.0F);
-        gripRotY = clampFloat(p, "grip.rotation.y", 14.0F, -180.0F, 180.0F);
-        gripRotZ = clampFloat(p, "grip.rotation.z", 0.0F, -180.0F, 180.0F);
-        scale = clampFloat(p, "phone.scale", 2.0F, 0.5F, 3.0F);
-        appearance = parseEnum(p.getProperty("appearance"), PhoneAppearance.class, PhoneAppearance.TITANIUM_GREY);
-        caseStyle = parseEnum(p.getProperty("case"), CaseStyle.class, CaseStyle.NONE);
-        brightness = clampFloat(p, "screen.brightness", 0.90F, 0.25F, 1.0F);
-        displayBehavior = parseEnum(p.getProperty("display.behavior"), DisplayBehavior.class, DisplayBehavior.WAKE_ON_SUMMON);
-        autoDimSeconds = clampInt(p, "display.autoDimSeconds", 0, 0, 600);
+        interactionMode = parseEnum(p.getProperty("interaction.mode"), InteractionMode.class, InteractionMode.DIRECT_TOUCH);
         rayInteraction = parseBool(p, "interaction.ray", true);
         directInteraction = parseBool(p, "interaction.direct", true);
         handTracking = parseBool(p, "interaction.handTracking", true);
+        touchWithHoldingHand = parseBool(p, "interaction.holdHandTouch", false);
         haptics = parseBool(p, "interaction.haptics", true);
         sensitivity = clampFloat(p, "interaction.sensitivity", 1.0F, 0.4F, 2.5F);
+        hapticStrength = clampFloat(p, "interaction.hapticStrength", 1.0F, 0.0F, 1.0F);
         suspendOffhandInventory = parseBool(p, "compat.suspendOffhandInventory", true);
         showHoldingHand = parseBool(p, "hand.showWhileOpen", false);
+        rearCameraHeadTracking = parseBool(p, "camera.rearHeadTracking", true);
+        selfieCameraPhoneTracking = parseBool(p, "camera.selfiePhoneTracking", true);
+        cameraPassFps = clampInt(p, "performance.cameraPassFps", 15, 5, 60);
+        cameraPreviewFps = clampInt(p, "performance.cameraPreviewFps", 20, 5, 60);
         bindSummon = cleanBinding(p.getProperty("binding.summon"));
         bindPutAway = cleanBinding(p.getProperty("binding.putAway"));
         bindSwitchHand = cleanBinding(p.getProperty("binding.switchHand"));
         bindReposition = cleanBinding(p.getProperty("binding.reposition"));
         bindReset = cleanBinding(p.getProperty("binding.reset"));
         bindToggle = cleanBinding(p.getProperty("binding.toggle"));
+        gripOffsetX = clampFloat(p, "grip.offset.x", gripOffsetX, -0.25F, 0.25F);
+        gripOffsetY = clampFloat(p, "grip.offset.y", gripOffsetY, -0.25F, 0.25F);
+        gripOffsetZ = clampFloat(p, "grip.offset.z", gripOffsetZ, -0.25F, 0.25F);
+        gripRotX = clampFloat(p, "grip.rotation.x", gripRotX, -180.0F, 180.0F);
+        gripRotY = clampFloat(p, "grip.rotation.y", gripRotY, -180.0F, 180.0F);
+        gripRotZ = clampFloat(p, "grip.rotation.z", gripRotZ, -180.0F, 180.0F);
+        scale = clampFloat(p, "phone.scale", scale, 0.5F, 3.0F);
+        appearance = parseEnum(p.getProperty("appearance"), PhoneAppearance.class, appearance);
+        caseStyle = parseEnum(p.getProperty("case"), CaseStyle.class, caseStyle);
+        brightness = clampFloat(p, "screen.brightness", brightness, 0.25F, 1.0F);
+        displayBehavior = parseEnum(p.getProperty("display.behavior"), DisplayBehavior.class, displayBehavior);
+        autoDimSeconds = clampInt(p, "display.autoDimSeconds", autoDimSeconds, 0, 600);
+        displayResolution = parseEnum(p.getProperty("screen.resolution"), DisplayResolution.class, displayResolution);
+        displayCustomWidth = clampInt(p, "screen.customWidth", displayCustomWidth, 160, 1600);
+        displayCustomHeight = clampInt(p, "screen.customHeight", displayCustomHeight, 320, 3200);
+        displayRenderScale = clampFloat(p, "screen.renderScale", displayRenderScale, 0.5F, 2.0F);
+        displayFilter = parseEnum(p.getProperty("screen.filter"), DisplayFilter.class, displayFilter);
+        displayAntiAliasing = parseEnum(p.getProperty("screen.antiAliasing"), DisplayAntiAliasing.class, displayAntiAliasing);
+        displayResolutionMode = parseEnum(p.getProperty("screen.resolutionMode"), DisplayResolutionMode.class, displayResolutionMode);
     }
 
     public static float mirroredOffsetX() {

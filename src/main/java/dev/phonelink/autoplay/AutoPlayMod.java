@@ -44,6 +44,7 @@ public final class AutoPlayMod implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        DebugLog.load();
         AutoPlayConfig.load();
         ScorePrivacyConfig.load();
         NavigatorManager.init();
@@ -62,6 +63,10 @@ public final class AutoPlayMod implements ClientModInitializer {
             vrRepositionKey = registerVrKey("key.phonelink_autoplay.vr_reposition", InputConstants.KEY_G);
             vrResetPositionKey = registerVrKey("key.phonelink_autoplay.vr_reset_position", InputConstants.KEY_R);
         }
+        DebugLog.log("EXT", "Client initialized (autoPlay=" + AutoPlayConfig.enabled
+                + ", autoRedo=" + AutoPlayConfig.autoRedo
+                + ", debugLog=" + DebugLog.enabled
+                + ", visor=" + FabricLoader.getInstance().isModLoaded("visor") + ")");
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (toggleKey.consumeClick()) {
                 AutoPlay.toggle();

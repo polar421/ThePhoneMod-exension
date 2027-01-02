@@ -21,6 +21,7 @@ public final class VideoFpsSettings {
         }
         Config.videoFps = next;
         Config.save();
+        DebugLog.log("EXT", "PhoneLink video FPS set to " + next);
     }
 
     public static int clamp(int fps) {

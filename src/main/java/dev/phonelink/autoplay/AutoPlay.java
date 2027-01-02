@@ -26,6 +26,7 @@ public final class AutoPlay {
             ChessAutoPlay.cancel();
         }
         AutoPlayConfig.save();
+        DebugLog.log("EXT-AUTOPLAY", "Auto Play " + (AutoPlayConfig.enabled ? "ON" : "OFF"));
         if (ThePhoneMod.ui() != null) {
             ThePhoneMod.ui().toast("Autoplay " + (AutoPlayConfig.enabled ? "ON" : "OFF"));
         }
@@ -34,6 +35,7 @@ public final class AutoPlay {
     public static void toggleAutoRedo() {
         AutoPlayConfig.autoRedo = !AutoPlayConfig.autoRedo;
         AutoPlayConfig.save();
+        DebugLog.log("EXT-AUTOPLAY", "Auto Redo " + (AutoPlayConfig.autoRedo ? "ON" : "OFF"));
         if (ThePhoneMod.ui() != null) {
             ThePhoneMod.ui().toast("Auto Redo " + (AutoPlayConfig.autoRedo ? "ON" : "OFF"));
         }
@@ -50,6 +52,7 @@ public final class AutoPlay {
         }
         AutoPlayConfig.redoPauseMs = next;
         AutoPlayConfig.save();
+        DebugLog.log("EXT-AUTOPLAY", "Redo pause " + pauseLabel(next));
         if (ThePhoneMod.ui() != null) {
             ThePhoneMod.ui().toast("Redo pause " + pauseLabel(next));
         }
@@ -63,6 +66,7 @@ public final class AutoPlay {
         int next = clampRhythmRate(rate);
         AutoPlayConfig.rhythmRate = next;
         AutoPlayConfig.save();
+        DebugLog.log("EXT-AUTOPLAY", "Keybeat rate " + next + "x");
         if (ThePhoneMod.ui() != null) {
             ThePhoneMod.ui().toast("Keybeat rate " + next + "x");
         }

@@ -1,5 +1,8 @@
 package dev.phonelink.autoplay.vr;
 
+import dev.phonelink.autoplay.screen.DisplayQuality;
+import dev.phonelink.autoplay.screen.FlatScreenGeometry;
+import dev.phonelink.autoplay.screen.PhoneDisplay;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -21,8 +24,11 @@ public final class PhoneVrTest {
 
     public static void main(String[] args) throws Exception {
         testSpec();
+        testDisplayMapping();
+        testDisplayQuality();
         testConfig();
         testMath();
+        testTouchInteraction();
         testCosmetics();
         testKeyboard();
         testModels();
@@ -52,12 +58,179 @@ public final class PhoneVrTest {
         check(PhoneSpec.BACK_Z < 0 && PhoneSpec.FRONT_Z > 0, "front/back must be distinguishable");
     }
 
+    private static void testDisplayMapping() {
+        check((PhoneDisplay.BACKGROUND_ARGB >>> 24) == 0xFF, "display background must be fully opaque");
+        check(PhoneDisplay.u1(150, 3.0, 1920) == 450.0F / 1920.0F, "UI U edge must match the host target layout");
+        check(PhoneDisplay.v1(300, 3.0, 1080) == 900.0F / 1080.0F, "UI V edge must match the host target layout");
+        check(PhoneDisplay.u1(150, 2.0, 1280) == 300.0F / 1280.0F, "UI U edge must scale with resolution");
+        check(PhoneDisplay.v1(300, 2.0, 720) == 600.0F / 720.0F, "UI V edge must scale with resolution");
+        check(PhoneDisplay.u1(0, 3.0, 1920) == 0.0F, "missing UI width must give a zero UV edge");
+        check(PhoneDisplay.v1(300, 3.0, 0) == 0.0F, "missing target height must give a zero UV edge");
+        check(PhoneDisplay.u1(4096, 3.0, 1920) <= 1.0F, "UV edge must stay clamped");
+
+        float[] backing = FlatScreenGeometry.BACKING_QUADS;
+        check(backing.length == 9 * 12, "flat backing must contain nine static quads");
+        for (int i = 0; i + 2 < backing.length; i += 3) {
+            check(Math.abs(backing[i]) < FlatScreenGeometry.BODY_HALF_W, "backing must stay inside the body width");
+            check(Math.abs(backing[i + 1]) < FlatScreenGeometry.BODY_HALF_H, "backing must stay inside the body height");
+            check(backing[i + 2] > FlatScreenGeometry.SCREEN_FACE_Z
+                            && backing[i + 2] < FlatScreenGeometry.SCREEN_QUAD_Z,
+                    "backing must sit between the screen face and the live screen quad");
+        }
+        check(FlatScreenGeometry.covers(0.0F, 0.0F), "backing must cover the screen center");
+        float sx = FlatScreenGeometry.SCREEN_HALF_W;
+        float sy = FlatScreenGeometry.SCREEN_HALF_H;
+        float m = FlatScreenGeometry.BACKING_MARGIN * 0.5F;
+        check(FlatScreenGeometry.covers(-sx - m, 0.0F) && FlatScreenGeometry.covers(sx + m, 0.0F),
+                "backing must reach under both side bezels");
+        check(FlatScreenGeometry.covers(0.0F, sy + m) && FlatScreenGeometry.covers(0.0F, -sy - m),
+                "backing must reach under the top and bottom bezels");
+        float c = FlatScreenGeometry.CORNER_FILL * 0.5F;
+        check(FlatScreenGeometry.covers(-sx - c, sy + c) && FlatScreenGeometry.covers(sx + c, sy + c)
+                        && FlatScreenGeometry.covers(-sx - c, -sy - c) && FlatScreenGeometry.covers(sx + c, -sy - c),
+                "backing must cover all four screen corners");
+    }
+
+    private static void testDisplayQuality() {
+        PhoneVrConfig.resetDefaults();
+        check(PhoneVrConfig.displayResolution == PhoneVrConfig.DisplayResolution.HIGH,
+                "default display preset must be High");
+        check(PhoneVrConfig.displayRenderScale == 1.0F, "default render scale");
+        check(PhoneVrConfig.displayFilter == PhoneVrConfig.DisplayFilter.LINEAR, "default filter");
+        check(PhoneVrConfig.displayAntiAliasing == PhoneVrConfig.DisplayAntiAliasing.OFF, "default AA");
+        check(PhoneVrConfig.displayResolutionMode == PhoneVrConfig.DisplayResolutionMode.STABLE,
+                "default stable quality mode");
+
+        int[][] expected = {
+                {384, 768}, {576, 1152}, {768, 1536}, {1152, 2304}
+        };
+        PhoneVrConfig.DisplayResolution[] presets = {
+                PhoneVrConfig.DisplayResolution.LOW, PhoneVrConfig.DisplayResolution.MEDIUM,
+                PhoneVrConfig.DisplayResolution.HIGH, PhoneVrConfig.DisplayResolution.ULTRA
+        };
+        for (int i = 0; i < presets.length; i++) {
+            PhoneVrConfig.displayResolution = presets[i];
+            int[] size = DisplayQuality.effectiveTarget();
+            check(size[0] == expected[i][0] && size[1] == expected[i][1],
+                    "preset size " + presets[i]);
+            check(size[1] == size[0] * 2, "preset must keep exact 1:2 aspect");
+        }
+
+        PhoneVrConfig.displayResolution = PhoneVrConfig.DisplayResolution.HIGH;
+        PhoneVrConfig.displayRenderScale = 1.5F;
+        int[] scaled = DisplayQuality.effectiveTarget();
+        check(scaled[0] == 1152 && scaled[1] == 2304, "render scale 150% on High");
+        PhoneVrConfig.displayRenderScale = 1.0F;
+        PhoneVrConfig.displayAntiAliasing = PhoneVrConfig.DisplayAntiAliasing.SSAA_2X;
+        int[] ssaa = DisplayQuality.effectiveTarget();
+        check(ssaa[0] == 1536 && ssaa[1] == 3072, "2x SSAA doubles High target");
+        PhoneVrConfig.displayResolution = PhoneVrConfig.DisplayResolution.ULTRA;
+        int[] capped = DisplayQuality.effectiveTarget();
+        check(capped[0] == DisplayQuality.MAX_TARGET_WIDTH
+                        && capped[1] == DisplayQuality.MAX_TARGET_HEIGHT
+                        && capped[1] == capped[0] * 2,
+                "large targets are capped while keeping 1:2 aspect");
+        PhoneVrConfig.displayAntiAliasing = PhoneVrConfig.DisplayAntiAliasing.OFF;
+        PhoneVrConfig.displayResolution = PhoneVrConfig.DisplayResolution.LOW;
+        PhoneVrConfig.displayRenderScale = 0.5F;
+        int[] lowScale = DisplayQuality.effectiveTarget();
+        check(lowScale[0] == 192 && lowScale[1] == 384, "render scale 50% on Low");
+        PhoneVrConfig.displayRenderScale = 1.0F;
+
+        PhoneVrConfig.displayResolution = PhoneVrConfig.DisplayResolution.CUSTOM;
+        PhoneVrConfig.displayCustomWidth = 600;
+        PhoneVrConfig.displayCustomHeight = 1000;
+        int[] fit = DisplayQuality.effectiveTarget();
+        check(fit[0] == 500 && fit[1] == 1000, "custom box fits 1:2 inside requested dimensions");
+        PhoneVrConfig.displayCustomWidth = 700;
+        PhoneVrConfig.displayCustomHeight = 1200;
+        int[] fit2 = DisplayQuality.effectiveTarget();
+        check(fit2[0] == 600 && fit2[1] == 1200, "custom box limited by height keeps 1:2");
+        PhoneVrConfig.displayCustomWidth = 1280;
+        PhoneVrConfig.displayCustomHeight = 2560;
+        int[] exactCustom = DisplayQuality.effectiveTarget();
+        check(exactCustom[0] == 1280 && exactCustom[1] == 2560, "custom 1:2 resolution");
+        PhoneVrConfig.displayCustomWidth = 4096;
+        PhoneVrConfig.displayCustomHeight = 8192;
+        int[] bigCustom = DisplayQuality.effectiveTarget();
+        check(bigCustom[0] == DisplayQuality.MAX_TARGET_WIDTH
+                        && bigCustom[1] == DisplayQuality.MAX_TARGET_HEIGHT,
+                "custom resolution is capped safely");
+
+        // Dynamic resolution factor never changes aspect or logical size limits.
+        PhoneVrConfig.displayResolution = PhoneVrConfig.DisplayResolution.HIGH;
+        int[] dyn = DisplayQuality.effectiveTarget(0.5F);
+        check(dyn[1] == dyn[0] * 2 && dyn[0] == 384 && dyn[1] == 768, "dynamic 50% target");
+
+        PhoneVrConfig.brightness = 1.0F;
+        check(DisplayQuality.brightnessOverlayArgb() == 0, "full brightness needs no dim overlay");
+        PhoneVrConfig.brightness = 0.5F;
+        int argb = DisplayQuality.brightnessOverlayArgb();
+        check((argb >>> 24) >= 127 && (argb & 0x00FFFFFF) == 0, "brightness uses black alpha overlay");
+        PhoneVrConfig.brightness = 0.25F;
+        check((DisplayQuality.brightnessOverlayArgb() >>> 24) == 191, "minimum brightness overlay alpha");
+
+        // Config parse, clamping, fallback and roundtrip for the shared display settings.
+        PhoneVrConfig.resetDefaults();
+        Properties p = new Properties();
+        p.setProperty("screen.resolution", "ULTRA");
+        p.setProperty("screen.customWidth", "600");
+        p.setProperty("screen.customHeight", "1000");
+        p.setProperty("screen.renderScale", "9.0");
+        p.setProperty("screen.filter", "NEAREST");
+        p.setProperty("screen.antiAliasing", "SSAA_2X");
+        p.setProperty("screen.resolutionMode", "DYNAMIC");
+        PhoneVrConfig.apply(p);
+        check(PhoneVrConfig.displayResolution == PhoneVrConfig.DisplayResolution.ULTRA, "display preset persisted");
+        check(PhoneVrConfig.displayCustomWidth == 600 && PhoneVrConfig.displayCustomHeight == 1000,
+                "custom resolution persisted");
+        check(PhoneVrConfig.displayRenderScale == 2.0F, "render scale clamp max");
+        check(PhoneVrConfig.displayFilter == PhoneVrConfig.DisplayFilter.NEAREST, "filter persisted");
+        check(PhoneVrConfig.displayAntiAliasing == PhoneVrConfig.DisplayAntiAliasing.SSAA_2X, "AA persisted");
+        check(PhoneVrConfig.displayResolutionMode == PhoneVrConfig.DisplayResolutionMode.DYNAMIC,
+                "dynamic mode persisted");
+        Properties round = PhoneVrConfig.toProperties();
+        PhoneVrConfig.resetDefaults();
+        PhoneVrConfig.apply(round);
+        check(PhoneVrConfig.displayResolution == PhoneVrConfig.DisplayResolution.ULTRA
+                        && PhoneVrConfig.displayFilter == PhoneVrConfig.DisplayFilter.NEAREST
+                        && PhoneVrConfig.displayAntiAliasing == PhoneVrConfig.DisplayAntiAliasing.SSAA_2X
+                        && PhoneVrConfig.displayResolutionMode == PhoneVrConfig.DisplayResolutionMode.DYNAMIC,
+                "display quality roundtrip");
+        Properties bad = new Properties();
+        bad.setProperty("screen.resolution", "banana");
+        bad.setProperty("screen.filter", "banana");
+        bad.setProperty("screen.antiAliasing", "banana");
+        bad.setProperty("screen.resolutionMode", "banana");
+        bad.setProperty("screen.renderScale", "NaN");
+        bad.setProperty("screen.customWidth", "1");
+        bad.setProperty("screen.customHeight", "99999");
+        PhoneVrConfig.apply(bad);
+        check(PhoneVrConfig.displayResolution == PhoneVrConfig.DisplayResolution.HIGH, "bad preset falls back");
+        check(PhoneVrConfig.displayFilter == PhoneVrConfig.DisplayFilter.LINEAR, "bad filter falls back");
+        check(PhoneVrConfig.displayAntiAliasing == PhoneVrConfig.DisplayAntiAliasing.OFF, "bad AA falls back");
+        check(PhoneVrConfig.displayResolutionMode == PhoneVrConfig.DisplayResolutionMode.STABLE,
+                "bad resolution mode falls back");
+        check(PhoneVrConfig.displayRenderScale == 1.0F, "bad render scale falls back");
+        check(PhoneVrConfig.displayCustomWidth == 160 && PhoneVrConfig.displayCustomHeight == 3200,
+                "custom resolution clamps");
+        PhoneVrConfig.resetDefaults();
+    }
+
     private static void testConfig() {
         PhoneVrConfig.resetDefaults();
         check(PhoneVrConfig.hand == PhoneVrConfig.HandSide.LEFT, "default holding hand must be left");
         check(PhoneVrConfig.scale == 2.0F, "default scale");
         check(PhoneVrConfig.rayInteraction && PhoneVrConfig.directInteraction && PhoneVrConfig.haptics, "default interaction toggles");
+        check(PhoneVrConfig.interactionMode == PhoneVrConfig.InteractionMode.DIRECT_TOUCH,
+                "direct touch is the default interaction mode");
+        check(!PhoneVrConfig.touchWithHoldingHand, "holding hand touch is off by default");
+        check(PhoneVrConfig.hapticStrength == 1.0F, "default haptic strength");
         check(PhoneVrConfig.suspendOffhandInventory, "VisorEssentials suspension default");
+        check(PhoneVrConfig.rearCameraHeadTracking && PhoneVrConfig.selfieCameraPhoneTracking,
+                "camera tracking defaults on");
+        check(PhoneVrConfig.cameraPassFps == 15 && PhoneVrConfig.cameraPreviewFps == 20,
+                "camera performance defaults");
         check(!PhoneVrConfig.binding("summon").isEmpty() || PhoneVrConfig.resolvedBinding("summon", "OCULUS_TOUCH").equals("button.x"),
                 "default bindings should resolve per profile");
         check(!PhoneVrConfig.resolvedBinding("summon", "OCULUS_TOUCH").isEmpty(), "Oculus default summon");
@@ -77,12 +250,19 @@ public final class PhoneVrTest {
         p.setProperty("phone.scale", "10.0");
         p.setProperty("screen.brightness", "0.01");
         p.setProperty("display.autoDimSeconds", "-50");
+        p.setProperty("interaction.mode", "HYBRID");
         p.setProperty("interaction.ray", "false");
         p.setProperty("interaction.handTracking", "banana");
+        p.setProperty("interaction.holdHandTouch", "true");
+        p.setProperty("interaction.hapticStrength", "5.0");
         p.setProperty("appearance", "MIDNIGHT_BLUE");
         p.setProperty("case", "CLEAR");
         p.setProperty("display.behavior", "ALWAYS_ON");
         p.setProperty("compat.suspendOffhandInventory", "false");
+        p.setProperty("camera.rearHeadTracking", "false");
+        p.setProperty("camera.selfiePhoneTracking", "banana");
+        p.setProperty("performance.cameraPassFps", "999");
+        p.setProperty("performance.cameraPreviewFps", "-5");
         p.setProperty("binding.summon", "  button.custom  ");
         PhoneVrConfig.apply(p);
         check(PhoneVrConfig.hand == PhoneVrConfig.HandSide.RIGHT, "hand persisted");
@@ -93,16 +273,33 @@ public final class PhoneVrTest {
         check(PhoneVrConfig.scale == 3.0F, "scale clamp max");
         check(PhoneVrConfig.brightness == 0.25F, "brightness clamp min");
         check(PhoneVrConfig.autoDimSeconds == 0, "auto dim clamp min");
+        check(PhoneVrConfig.interactionMode == PhoneVrConfig.InteractionMode.HYBRID,
+                "interaction mode parsed");
+        check(PhoneVrConfig.touchWithHoldingHand, "holding hand touch parsed");
+        check(PhoneVrConfig.hapticStrength == 1.0F, "haptic strength clamp max");
         check(!PhoneVrConfig.rayInteraction, "bool false parsed");
         check(PhoneVrConfig.handTracking, "invalid bool falls back");
         check(PhoneVrConfig.appearance == PhoneVrConfig.PhoneAppearance.MIDNIGHT_BLUE, "appearance enum");
         check(PhoneVrConfig.caseStyle == PhoneVrConfig.CaseStyle.CLEAR, "case enum");
         check(PhoneVrConfig.displayBehavior == PhoneVrConfig.DisplayBehavior.ALWAYS_ON, "display behavior enum");
         check(!PhoneVrConfig.suspendOffhandInventory, "suspension bool");
+        check(!PhoneVrConfig.rearCameraHeadTracking, "rear camera tracking bool");
+        check(PhoneVrConfig.selfieCameraPhoneTracking, "invalid camera bool falls back");
+        check(PhoneVrConfig.cameraPassFps == 60, "camera pass fps clamp max");
+        check(PhoneVrConfig.cameraPreviewFps == 5, "camera preview fps clamp min");
         check(PhoneVrConfig.binding("summon").equals("button.custom"), "custom binding trimmed");
         check(PhoneVrConfig.resolvedBinding("summon", "OCULUS_TOUCH").equals("button.custom"), "custom binding overrides default");
         PhoneVrConfig.setBinding("reset", "button.menu");
         check(PhoneVrConfig.binding("reset").equals("button.menu"), "setBinding");
+
+        // Invalid mode and out-of-range haptic strength fall back safely.
+        Properties badInteraction = new Properties();
+        badInteraction.setProperty("interaction.mode", "banana");
+        badInteraction.setProperty("interaction.hapticStrength", "-2.0");
+        PhoneVrConfig.apply(badInteraction);
+        check(PhoneVrConfig.interactionMode == PhoneVrConfig.InteractionMode.DIRECT_TOUCH,
+                "invalid interaction mode falls back to direct touch");
+        check(PhoneVrConfig.hapticStrength == 0.0F, "haptic strength clamp min");
 
         // Mirroring for the right hand, while persisted values stay left-hand based.
         PhoneVrConfig.resetDefaults();
@@ -123,6 +320,13 @@ public final class PhoneVrTest {
         PhoneVrConfig.caseStyle = PhoneVrConfig.CaseStyle.NAVY;
         PhoneVrConfig.bindPutAway = "button.b";
         PhoneVrConfig.bindSwitchHand = "button.grip.left";
+        PhoneVrConfig.rearCameraHeadTracking = false;
+        PhoneVrConfig.selfieCameraPhoneTracking = false;
+        PhoneVrConfig.cameraPassFps = 30;
+        PhoneVrConfig.cameraPreviewFps = 10;
+        PhoneVrConfig.interactionMode = PhoneVrConfig.InteractionMode.HYBRID;
+        PhoneVrConfig.touchWithHoldingHand = true;
+        PhoneVrConfig.hapticStrength = 0.35F;
         Properties out = PhoneVrConfig.toProperties();
         PhoneVrConfig.resetDefaults();
         PhoneVrConfig.apply(out);
@@ -131,6 +335,14 @@ public final class PhoneVrTest {
         check(PhoneVrConfig.caseStyle == PhoneVrConfig.CaseStyle.NAVY, "roundtrip case");
         check("button.b".equals(PhoneVrConfig.bindPutAway), "roundtrip binding");
         check("button.grip.left".equals(PhoneVrConfig.bindSwitchHand), "roundtrip binding 2");
+        check(!PhoneVrConfig.rearCameraHeadTracking && !PhoneVrConfig.selfieCameraPhoneTracking,
+                "roundtrip camera tracking");
+        check(PhoneVrConfig.cameraPassFps == 30 && PhoneVrConfig.cameraPreviewFps == 10,
+                "roundtrip camera performance");
+        check(PhoneVrConfig.interactionMode == PhoneVrConfig.InteractionMode.HYBRID
+                        && PhoneVrConfig.touchWithHoldingHand
+                        && Math.abs(PhoneVrConfig.hapticStrength - 0.35F) < 1e-6F,
+                "roundtrip interaction mode, holding-hand touch and haptic strength");
 
         // Atomic save + owner-only permissions.
         try {
@@ -242,10 +454,158 @@ public final class PhoneVrTest {
         check(Math.abs(up.dot(forward)) < 1.0e-4F && up.y > 0.0F, "look rotation stays upright");
         Vector3f lookOrigin = look.transformPosition(new Vector3f(0.0F, 0.0F, 0.0F));
         check(lookOrigin.length() < 1.0e-6F, "look rotation has no translation");
+        // Camera viewfinder drag offsets: positive yaw looks right, positive pitch looks down.
+        Matrix4f aimRight = VrPhoneMath.aimRotation(identity, 90.0F, 0.0F, new Matrix4f());
+        Vector3f rightDir = aimRight.transformDirection(new Vector3f(0.0F, 0.0F, -1.0F));
+        check(rightDir.x > 0.999F && Math.abs(rightDir.y) < 1.0e-4F, "camera look yaw right");
+        Matrix4f aimDown = VrPhoneMath.aimRotation(identity, 0.0F, 90.0F, new Matrix4f());
+        Vector3f downDir = aimDown.transformDirection(new Vector3f(0.0F, 0.0F, -1.0F));
+        check(downDir.y < -0.999F, "camera look pitch down");
+        Matrix4f combined = VrPhoneMath.aimRotation(identity, 30.0F, -20.0F, new Matrix4f());
+        Vector3f combinedDir = combined.transformDirection(new Vector3f(0.0F, 0.0F, -1.0F));
+        check(combinedDir.x > 0.0F && combinedDir.y > 0.0F, "camera look combines yaw and pitch");
+
+        // World-light body scaling: bright stays 1, dark keeps a visible floor, bad input is safe.
+        check(VrPhoneMath.worldLight(1.0F, 0.12F) == 1.0F, "full daylight body light");
+        check(VrPhoneMath.worldLight(0.0F, 0.12F) == 0.12F, "dark body light floor");
+        check(VrPhoneMath.worldLight(0.4F, 0.12F) == 0.4F, "dim body light follows world");
+        check(VrPhoneMath.worldLight(Float.NaN, 0.12F) == 1.0F, "bad light value falls back bright");
+
         // Front camera sits on the front face near the top edge.
         Vector3f camLocal = VrPhoneMath.frontCameraLocal(new Vector3f());
         check(camLocal.z > PhoneSpec.FRONT_Z && camLocal.y > PhoneSpec.SCREEN_HALF_H && camLocal.y < PhoneSpec.HALF_H,
                 "front camera on front face near top");
+    }
+
+    private static void testTouchInteraction() {
+        Matrix4f identity = new Matrix4f();
+        Matrix4f inv = new Matrix4f();
+        Vector3f local = new Vector3f();
+        float[] out = new float[4];
+        float radius = 0.008F;
+
+        // Center contact against the front glass, and coordinates mapped from phone-local space.
+        Vector3f center = new Vector3f(0, 0, PhoneSpec.SCREEN_Z + 0.004F);
+        check(PhoneVrTouch.contact(identity, center, radius, false, inv, local, out),
+                "fingertip near glass contacts center");
+        check(Math.abs(out[0]) < 1e-4F && Math.abs(out[1]) < 1e-4F, "contact maps to normalized center");
+        check(Math.abs(out[3] - 1.0F) < 1e-4F, "identity phone scale");
+
+        // Contact starts only near the glass; hover shows a cursor without touching.
+        Vector3f hovering = new Vector3f(0, 0, PhoneSpec.SCREEN_Z + 0.020F);
+        check(!PhoneVrTouch.contact(identity, hovering, radius, false, inv, local, out),
+                "no contact before touching");
+        check(PhoneVrTouch.hover(identity, hovering, radius, inv, local, out), "hover cursor near screen");
+        Vector3f far = new Vector3f(0, 0, PhoneSpec.SCREEN_Z + PhoneVrTouch.HOVER_DISTANCE + radius + 0.05F);
+        check(!PhoneVrTouch.hover(identity, far, radius, inv, local, out), "hover ends away from screen");
+
+        // Back, sides, bezel, camera module and side buttons are not the touchscreen.
+        check(!PhoneVrTouch.contact(identity, new Vector3f(0, 0, PhoneSpec.BACK_Z), radius, false, inv, local, out),
+                "back glass rejected");
+        check(!PhoneVrTouch.hover(identity, new Vector3f(0, 0, PhoneSpec.BACK_Z), radius, inv, local, out),
+                "no hover behind phone");
+        check(!PhoneVrTouch.contact(identity, new Vector3f(0, 0, PhoneSpec.BACK_Z - 0.01F), radius, false, inv, local, out),
+                "back camera module rejected");
+        check(!PhoneVrTouch.contact(identity,
+                        new Vector3f(PhoneSpec.SCREEN_HALF_W + 0.001F, 0, PhoneSpec.SCREEN_Z + 0.003F),
+                        radius, false, inv, local, out), "side bezel rejected");
+        check(!PhoneVrTouch.contact(identity,
+                        new Vector3f(0, PhoneSpec.SCREEN_HALF_H + 0.001F, PhoneSpec.SCREEN_Z + 0.003F),
+                        radius, false, inv, local, out), "top bezel rejected");
+        check(!PhoneVrTouch.contact(identity,
+                        new Vector3f(PhoneSpec.HALF_W + 0.003F, 0.02F, PhoneSpec.SCREEN_Z + 0.001F),
+                        radius, false, inv, local, out), "side frame/button rejected");
+
+        // Screen bounds map exactly onto the display rectangle.
+        float sx = PhoneSpec.SCREEN_HALF_W * 0.9F;
+        float sy = PhoneSpec.SCREEN_HALF_H * -0.8F;
+        check(PhoneVrTouch.contact(identity, new Vector3f(sx, sy, PhoneSpec.SCREEN_Z + 0.003F),
+                radius, false, inv, local, out), "screen corner contact accepted");
+        check(Math.abs(out[0] - 0.9F) < 1e-3F && Math.abs(out[1] + 0.8F) < 1e-3F,
+                "contact coordinates align with screen edges");
+
+        // Held contacts slide smoothly past the edge, then release outside the slop margin.
+        Vector3f edge = new Vector3f(PhoneSpec.SCREEN_HALF_W + 0.002F, 0, PhoneSpec.SCREEN_Z + 0.003F);
+        check(!PhoneVrTouch.contact(identity, edge, radius, false, inv, local, out),
+                "bezel does not start a touch");
+        check(PhoneVrTouch.contact(identity, edge, radius, true, inv, local, out),
+                "held touch slides past edge");
+        check(out[0] == 1.0F, "held edge coordinate is clamped");
+        Vector3f farEdge = new Vector3f(
+                PhoneSpec.SCREEN_HALF_W + PhoneVrTouch.EDGE_SLOP_WORLD + 0.004F,
+                0, PhoneSpec.SCREEN_Z + 0.003F);
+        check(!PhoneVrTouch.contact(identity, farEdge, radius, true, inv, local, out),
+                "held touch releases far outside screen");
+
+        // Lift hysteresis prevents tracking jitter from producing repeat taps.
+        Vector3f lifted = new Vector3f(0, 0, PhoneSpec.SCREEN_Z + radius + 0.003F);
+        check(!PhoneVrTouch.contact(identity, lifted, radius, false, inv, local, out),
+                "fresh touch requires nearer contact");
+        check(PhoneVrTouch.contact(identity, lifted, radius, true, inv, local, out),
+                "held touch tolerates small lift");
+        Vector3f longLift = new Vector3f(0, 0,
+                PhoneSpec.SCREEN_Z + radius + PhoneVrTouch.RELEASE_DEPTH_WORLD + 0.004F);
+        check(!PhoneVrTouch.contact(identity, longLift, radius, true, inv, local, out),
+                "held touch releases after lifting");
+
+        // Contact follows a moved, rotated and scaled phone and stays aligned to the display.
+        Matrix4f model = VrPhoneMath.phoneModelMatrix(identity, 0.04F, -0.03F, 0.02F, 20F, 35F, -15F, 1.6F);
+        Vector3f localPoint = new Vector3f(PhoneSpec.SCREEN_HALF_W * 0.4F,
+                PhoneSpec.SCREEN_HALF_H * -0.5F, PhoneSpec.SCREEN_Z + 0.004F);
+        Vector3f pointView = model.transformPosition(new Vector3f(localPoint));
+        check(PhoneVrTouch.contact(model, pointView, 0.008F, false, inv, local, out),
+                "rotated moved scaled phone contact");
+        check(Math.abs(out[0] - 0.4F) < 1e-3F && Math.abs(out[1] + 0.5F) < 1e-3F,
+                "contact follows phone transform");
+        Matrix4f moved = VrPhoneMath.phoneModelMatrix(identity, 0.35F, -0.03F, 0.02F, 20F, 35F, -15F, 1.6F);
+        check(!PhoneVrTouch.contact(moved, pointView, 0.008F, false, inv, local, out),
+                "stationary fingertip misses moved phone");
+        Vector3f movedPoint = moved.transformPosition(new Vector3f(localPoint));
+        check(PhoneVrTouch.contact(moved, movedPoint, 0.008F, false, inv, local, out)
+                        && Math.abs(out[0] - 0.4F) < 1e-3F,
+                "contact aligns again on moved phone");
+
+        // Fingertip radius converts from world space into phone scale.
+        Matrix4f scaled = VrPhoneMath.phoneModelMatrix(identity, 0, 0, 0, 0, 0, 0, 2.0F);
+        check(!PhoneVrTouch.contact(scaled,
+                        scaled.transformPosition(new Vector3f(0, 0, PhoneSpec.SCREEN_Z + 0.006F)),
+                        0.008F, false, inv, local, out),
+                "fingertip radius respects phone scale");
+        check(PhoneVrTouch.contact(scaled,
+                        scaled.transformPosition(new Vector3f(0, 0, PhoneSpec.SCREEN_Z + 0.003F)),
+                        0.008F, false, inv, local, out),
+                "contact near scaled glass accepted");
+
+        // Controller fingertip emulation point uses a normalized forward offset.
+        Vector3f tip = new Vector3f();
+        PhoneVrTouch.tipPoint(new Vector3f(0, 0, 0), new Vector3f(0, 0, -2), 0.075F, tip);
+        check(Math.abs(tip.z + 0.075F) < 1e-5F && Math.abs(tip.x) < 1e-5F,
+                "controller tip uses normalized forward offset");
+
+        // Holding the phone in the right hand still gives a valid, aligned touch surface.
+        PhoneVrConfig.resetDefaults();
+        PhoneVrConfig.hand = PhoneVrConfig.HandSide.RIGHT;
+        Matrix4f rightModel = VrPhoneMath.phoneModelMatrix(identity,
+                PhoneVrConfig.mirroredOffsetX(), PhoneVrConfig.gripOffsetY, PhoneVrConfig.gripOffsetZ,
+                PhoneVrConfig.gripRotX, PhoneVrConfig.mirroredRotationY(), PhoneVrConfig.mirroredRotationZ(),
+                PhoneVrConfig.scale);
+        Vector3f rightPoint = rightModel.transformPosition(
+                new Vector3f(PhoneSpec.SCREEN_HALF_W * 0.2F, PhoneSpec.SCREEN_HALF_H * 0.1F,
+                        PhoneSpec.SCREEN_Z + 0.001F));
+        check(PhoneVrTouch.contact(rightModel, rightPoint, 0.008F, false, inv, local, out)
+                        && Math.abs(out[0] - 0.2F) < 1e-3F && Math.abs(out[1] - 0.1F) < 1e-3F,
+                "right-hand phone touch aligned");
+        PhoneVrConfig.resetDefaults();
+
+        // One press edge per contact: no duplicate clicks while held, fresh press after release.
+        PhoneVrTouch.PressEdge edgeState = new PhoneVrTouch.PressEdge();
+        check(edgeState.update(true), "first contact is a press");
+        check(!edgeState.update(true), "held contact does not click again");
+        check(!edgeState.update(false), "release is not a click");
+        check(!edgeState.update(false), "no contact stays idle");
+        check(edgeState.update(true), "second contact is a new press");
+        edgeState.reset();
+        check(edgeState.update(true), "reset allows a new press after cancellation");
     }
 
     private static void testCosmetics() {
@@ -349,10 +709,23 @@ public final class PhoneVrTest {
         // Charm and topper attachment scale constants.
         check(Math.abs(PhoneCosmetics.CHARM_SCALE * 0.375F - PhoneSpec.SCREEN_WIDTH) < 1.0e-5F,
                 "charm scale maps the desktop screen width to the VR screen width");
-        float ringX = -(PhoneSpec.HALF_W + CosmeticCaseMesh.EXTRA) - 0.0004F;
         float caseOuter = -(PhoneSpec.HALF_W + CosmeticCaseMesh.EXTRA);
-        check(ringX < caseOuter && ringX > caseOuter - 0.001F,
-                "charm hangs from just outside the case edge");
+        float ringX = caseOuter - PhoneCosmetics.CHARM_RING_OFFSET - PhoneCosmetics.CHARM_EDGE_GAP;
+        check(ringX < caseOuter - PhoneCosmetics.CHARM_RING_OFFSET,
+                "charm ring sits outside the case edge");
+        check(PhoneCosmetics.CHARM_EDGE_GAP >= 0.0010F, "charm has clearance from the case edge");
+        check(Math.abs(PhoneCosmetics.CHARM_RING_OFFSET - 0.6F * 0.03125F * PhoneCosmetics.CHARM_SCALE) < 1.0e-6F,
+                "charm ring offset matches the desktop 0.6P ring offset scaled to VR");
+        float firstAngle = PhoneCosmetics.charmBaseAngleDegrees(0.0625F, 0.140625F, 5);
+        float secondAngle = PhoneCosmetics.charmBaseAngleDegrees(0.0625F, 0.140625F, 12);
+        check(firstAngle > 20.0F && firstAngle < 25.0F, "first charm tilts outward like desktop");
+        check(secondAngle > 10.0F && secondAngle < 15.0F, "second charm tilts outward like desktop");
+        check(PhoneCosmetics.charmBaseAngleDegrees(10.0F, 0.1F, 5) == 90.0F, "charm tilt clamps at 90 degrees");
+        check(PhoneCosmetics.charmBaseAngleDegrees(0.0F, 0.0F, 5) == 0.0F, "invalid charm size gives zero tilt");
+        float a = (float) Math.toRadians(firstAngle);
+        float starReach = (0.075F * (float) Math.cos(a) + (-0.1531F) * (float) Math.sin(a)) * PhoneCosmetics.CHARM_SCALE;
+        check(starReach < PhoneCosmetics.CHARM_RING_OFFSET + PhoneCosmetics.CHARM_EDGE_GAP,
+                "tilted star charm stays outside the phone body");
         check(Math.abs(PhoneCosmetics.HEAD_SCALE * 0.375F - 0.5F) < 1.0e-5F,
                 "head cosmetic scale fits the topper design width to the avatar head width");
         check(PhoneCosmetics.HEAD_TOP_OFFSET > 0.20F && PhoneCosmetics.HEAD_TOP_OFFSET < 0.30F,

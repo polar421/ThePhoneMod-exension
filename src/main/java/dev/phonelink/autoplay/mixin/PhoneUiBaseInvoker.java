@@ -30,6 +30,9 @@ public interface PhoneUiBaseInvoker {
     @Accessor("sh")
     int phonelinkAutoplay$sh();
 
+    @Accessor("onPhone")
+    boolean phonelinkAutoplay$onPhone();
+
     @Accessor("confirmBlock")
     boolean phonelinkAutoplay$confirmBlock();
 

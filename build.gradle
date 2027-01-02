@@ -20,8 +20,11 @@ repositories {
     }
 }
 
-def phoneModJar = file('libs/the-phone-mod-1.2.2+26.3.jar')
-def phoneModSha256 = '17b5f05e8ea93b782ce2a95110eff17c5fa0b0a5b113ca38088b820ad8e91405'
+// Pinned to The Phone Mod 1.5.0 for Minecraft 26.3 (official release asset).
+// https://github.com/thephonemod/ThePhoneMod/releases/download/v1.5.0/the-phone-mod-1.5.0%2B26.3.jar
+// SHA-256 is checked before compile; do not disable or bypass verifyPhoneModJar.
+def phoneModJar = file('libs/the-phone-mod-1.5.0+26.3.jar')
+def phoneModSha256 = '74801e2714a89596cbb8ae00ccb8bea1472399b7df45f8eb4229e8363c6a8057'
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"

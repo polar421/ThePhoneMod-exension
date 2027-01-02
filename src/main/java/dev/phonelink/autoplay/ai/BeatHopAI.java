@@ -93,7 +93,7 @@ public final class BeatHopAI {
                     if (dead) {
                         continue;
                     }
-                    String key = c.stateKey();
+                    String key = stateKey(c);
                     if (!seen.add(key)) {
                         continue;
                     }
@@ -154,6 +154,13 @@ public final class BeatHopAI {
     private static float score(BeatHop g) {
         // Progress first, then strongly prefer being on the ground (more options).
         return g.x + (g.onGround ? 0.8F : 0.0F) - Math.min(2.5F, Math.max(0.0F, g.y)) * 0.01F;
+    }
+
+    /** Local copy of the host state key removed in 1.2.3, built from public BeatHop fields. */
+    private static String stateKey(BeatHop c) {
+        return c.ticks + "|" + Math.round(c.x * 1000.0F) + "|" + Math.round(c.y * 1000.0F)
+                + "|" + Math.round(c.vy * 100.0F) + "|" + c.gravity + "|" + c.onGround
+                + "|" + Math.round(c.speedMul * 1000.0F);
     }
 
     private static boolean fallback(BeatHop g) {

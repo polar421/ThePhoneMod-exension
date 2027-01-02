@@ -7,6 +7,8 @@ An extension mod for [The Phone Mod](https://github.com/thephonemod/ThePhoneMod)
 - **Extra buttons**: "Buy all" in the Style Phone finishes list and the New case finishes list, and add-all buttons in lists.
 - **Navigator**: a compass and waypoint app for the phone. It shows your position, facing, biome, dimension and game time. It saves waypoints, guides you to them, converts Overworld and Nether coordinates, and marks your last death place.
 - **VR phone** (optional, needs Visor): a physical 3D phone in Minecraft VR. You hold it in your hand, touch the screen, type on a phone keyboard, and your Style cases, charms and tops show in VR. See [docs/VR.md](docs/VR.md).
+- **Opaque phone display fix**: flat and VR screen backing, host-matching UVs and opaque clear. See [docs/SCREEN_FIX.md](docs/SCREEN_FIX.md) for root cause, screenshots, tests and limitations.
+- **Display Quality**: shared flat/VR high-resolution phone display with Low, Medium, High (default), Ultra and Custom presets, render scale, filtering, 2x SSAA, brightness, dynamic resolution and stable mode. See [docs/DISPLAY_QUALITY.md](docs/DISPLAY_QUALITY.md).
 
 ## Navigator app
 
@@ -43,11 +45,11 @@ Open the phone **Settings** app and scroll to the **Extension Settings** row (pu
 - **Auto Play**: Auto Play switch, status, Chess think time, Chess depth, Keybeat rate and Add all limit.
 - **Auto Redo**: Auto Redo switch, pause between games, run statistics and a confirmed Reset statistics action.
 - **Score Privacy**: Block scores switch (blocks best scores, stats, coins and Keybeat uploads in gated games), score status and on-screen notes about limits.
-- **VR Settings**: VR phone switch, holding hand, phone scale, holding position and rotation, reset position, ray/direct touch, hand tracking, haptics, sensitivity, suspend offhand, show hand, auto-dim and display behavior.
-- **Phone Appearance**: phone finish, fallback case, screen brightness and display behavior.
 - **Navigator Settings**: arrival radius, arrival sound, stop on arrival and mini compass.
+- **Display Quality**: resolution preset (Low / Medium / High / Ultra / Custom), render scale, filtering, anti-aliasing, brightness, resolution mode and custom size. Shared with VR Settings; see [docs/DISPLAY_QUALITY.md](docs/DISPLAY_QUALITY.md).
+- **Debug Logging**: logs The Phone Mod and extension actions to `logs/phonelink-extension-debug.log` and `logs/latest.log`. It also raises the Phone Mod and extension logger levels to TRACE. Turn it off after testing.
 
-Each section is its own page. Tap the back arrow on the phone or press Backspace/Escape to return to Extension Settings. At the root, back returns to the Phone Mod Settings list. All changes save at once in the extension's own config files. The extension does not edit The Phone Mod settings.
+Each section is its own page. Tap the back arrow on the phone or press Backspace/Escape to return to Extension Settings. At the root, back returns to the Phone Mod Settings list. All changes save at once in the extension's own config files. The extension does not edit The Phone Mod settings. Display Quality is shared with **Visor Settings → Addons → ThePhoneMod-extension → VR Settings → Display Quality**; other VR settings remain in Visor Settings (see [docs/VR.md](docs/VR.md)).
 
 ## Auto Play and scores
 
@@ -72,12 +74,18 @@ While Auto Play or Score Privacy is ON, you cannot earn score or coins. Games sa
 - Java 25
 - Fabric Loader 0.17.0 or newer
 - Fabric API
-- **The Phone Mod 1.2.2** for Minecraft 26.3 (`the-phone-mod-1.2.2+26.3.jar`)
+- **The Phone Mod 1.5.0** for Minecraft 26.3 (`the-phone-mod-1.5.0+26.3.jar`)
 - Visor 0.6.1 or newer, optional, for the VR phone
+
+This extension build (version `1.0.0`) requires The Phone Mod **1.5.0** for Minecraft 26.3. The extension version and the host mod version are separate numbers.
 
 ## Build
 
-The pinned host JAR `libs/the-phone-mod-1.2.2+26.3.jar` is in this repository. The build checks its SHA-256 before it compiles.
+The pinned host JAR `libs/the-phone-mod-1.5.0+26.3.jar` is in this repository. It is the official The Phone Mod 1.5.0 release asset for Minecraft 26.3. The build checks its SHA-256 before it compiles:
+
+```text
+74801e2714a89596cbb8ae00ccb8bea1472399b7df45f8eb4229e8363c6a8057
+```
 
 ```bash
 ./gradlew build
@@ -87,10 +95,16 @@ On Windows, use `gradlew.bat build`.
 
 The mod JAR is written to `build/libs/phonelink-extension-1.0.0.jar`.
 
+Full test suite (Chess tests need Stockfish; set `PHONELINK_STOCKFISH` if it is not on your PATH):
+
+```bash
+./gradlew clean build vrTest purrzleTest navigatorTest securityTest extSettingsTest chessTest
+```
+
 ## Install
 
 1. Close Minecraft.
-2. Install The Phone Mod 1.2.2 for Minecraft 26.3 and Fabric API in your instance.
+2. Install The Phone Mod 1.5.0 for Minecraft 26.3 and Fabric API in your instance.
 3. Put `phonelink-extension-1.0.0.jar` in your instance `mods` folder.
 4. Optional: put Visor and VisorEssentials in the `mods` folder too, if you want the VR phone.
 5. Start the game.

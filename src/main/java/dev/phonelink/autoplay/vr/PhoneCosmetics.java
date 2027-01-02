@@ -23,6 +23,10 @@ import java.util.List;
 public final class PhoneCosmetics {
     /** Desktop phone screen is 0.375 wide (12 voxels); scale desktop cosmetics to the VR screen width. */
     public static final float CHARM_SCALE = PhoneSpec.SCREEN_WIDTH / 0.375F;
+    /** Desktop ring offset from the case edge (0.6 PhoneMesh.P), scaled to the VR phone. */
+    public static final float CHARM_RING_OFFSET = 0.6F * PhoneMesh.P * CHARM_SCALE;
+    /** Extra clearance outside the VR case edge so the swinging, tilted charm never touches the phone. */
+    public static final float CHARM_EDGE_GAP = 0.0010F;
     /** Desktop toppers are designed for a 0.375-wide phone top; fit them to a 0.5-wide avatar head. */
     public static final float HEAD_SCALE = 0.5F / 0.375F;
     /** The VR topper starts at its attach point, so no desktop phone-top offset is needed. */
@@ -128,18 +132,40 @@ public final class PhoneCosmetics {
 
     private void appendCharm(Cosmetics.Item item, int strap, boolean second, float timeSeconds) {
         PhoneMesh.Mesh mesh = PhoneMesh.charm(item, strap, second);
-        // The desktop loop attaches slightly outside the desktop phone edge. The VR phone body is
-        // smaller, so hang the charm from the VR case edge instead.
-        float ringX = -(PhoneSpec.HALF_W + CosmeticCaseMesh.EXTRA) - 0.0004F;
+        // Match the desktop ring placement: 0.6 PhoneMesh.P outside the case edge, plus a small
+        // VR clearance margin so a swinging charm never touches the phone shell.
+        float ringX = -(PhoneSpec.HALF_W + CosmeticCaseMesh.EXTRA) - CHARM_RING_OFFSET - CHARM_EDGE_GAP;
         float ringY = 9.5F * PhoneMesh.P * CHARM_SCALE;
         float ringZ = 0.7F * PhoneMesh.P * CHARM_SCALE;
+        // The desktop charm function tilts the pendant outward around the ring (asin of the
+        // charm width over its reach). That tilt keeps the wide pendant outside the phone body.
+        float[] size = PhoneMesh.charmSize(item);
+        float baseAngle = charmBaseAngleDegrees(
+                size.length > 0 ? size[0] : 0.0F,
+                size.length > 1 ? size[1] : 0.0F,
+                PhoneMesh.beads(second));
         float side = (second ? 6.0F : 0.0F)
                 + (float) Math.sin(timeSeconds * (second ? 1.9F : 2.3F) + (second ? 2.0F : 0.0F)) * 7.0F;
         float tilt = (float) Math.cos(timeSeconds * (second ? 1.4F : 1.7F) + (second ? 1.0F : 0.0F)) * 5.0F;
-        charmBuffer.append(mesh.quads(), CHARM_SCALE, ringX, ringY, ringZ, -side, tilt);
+        // Sway may only add outward angle; it must never swing the charm into the phone.
+        float angle = baseAngle + Math.max(0.0F, side);
+        charmBuffer.append(mesh.quads(), CHARM_SCALE, ringX, ringY, ringZ, -angle, tilt);
         if (!mesh.lit().isEmpty()) {
-            charmBuffer.append(mesh.lit(), CHARM_SCALE, ringX, ringY, ringZ, -side, tilt);
+            charmBuffer.append(mesh.lit(), CHARM_SCALE, ringX, ringY, ringZ, -angle, tilt);
         }
+    }
+
+    /**
+     * Desktop outward hang angle in degrees for a charm, from its width and height in desktop
+     * mesh units and its bead count. Clamped to 0..90 degrees for safe values.
+     */
+    static float charmBaseAngleDegrees(float charmWidth, float charmHeight, int beads) {
+        float reach = beads * 0.6F * PhoneMesh.P + charmHeight * 0.5F;
+        if (!(reach > 0.0F) || !Float.isFinite(reach) || !(charmWidth > 0.0F) || !Float.isFinite(charmWidth)) {
+            return 0.0F;
+        }
+        float ratio = Math.min(1.0F, charmWidth / reach);
+        return (float) Math.toDegrees(Math.asin(ratio));
     }
 
     private void updateTopper(Cosmetics.Item topper, float timeSeconds) {

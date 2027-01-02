@@ -77,14 +77,14 @@ public final class ChessAutoPlayTest {
         check(c.perft(2) == 400L, "start perft 2");
         check(c.perft(3) == 8902L, "start perft 3");
 
-        Chess castle = Chess.fromFen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
+        Chess castle = fromFen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
         Chess.Move kingSide = ChessAutoPlay.parseUciMove(castle, "e1g1");
         check(kingSide != null, "white kingside castling is legal");
         check(castle.play(kingSide), "castling plays");
         check(castle.board[6] == Chess.KING && castle.board[5] == Chess.ROOK, "castling moves king and rook");
         check(castle.board[4] == 0 && castle.board[7] == 0, "castling clears old squares");
 
-        Chess promo = Chess.fromFen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
+        Chess promo = fromFen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
         Chess.Move queen = ChessAutoPlay.parseUciMove(promo, "a7a8q");
         check(queen != null && queen.promo() == Chess.QUEEN, "promotion to queen is legal");
         check(!promo.legalMoves().contains(new Chess.Move(7, 7, 0)), "promotion without piece is not a legal move");
@@ -97,10 +97,10 @@ public final class ChessAutoPlayTest {
         check(ChessAutoPlay.parseUciMove(c, "e2e5") == null, "illegal move is rejected");
         check(ChessAutoPlay.parseUciMove(c, "(none)") == null, "none move is rejected");
         check(ChessAutoPlay.parseUciMove(c, "e7e5") == null, "opponent move is rejected");
-        Chess promotion = Chess.fromFen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
+        Chess promotion = fromFen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
         Chess.Move knight = ChessAutoPlay.parseUciMove(promotion, "a7a8n");
         check(knight != null && knight.promo() == Chess.KNIGHT, "parse underpromotion");
-        Chess castling = Chess.fromFen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
+        Chess castling = fromFen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
         check(ChessAutoPlay.parseUciMove(castling, "e1c1") != null, "parse queenside castling");
     }
 
@@ -111,7 +111,7 @@ public final class ChessAutoPlayTest {
         long ms = (System.nanoTime() - t) / 1_000_000L;
         check(m != null && ChessAutoPlay.isLegal(c, m), "fallback returns a legal move");
         check(ms < 4000L, "fallback finishes in reasonable time");
-        Chess tactic = Chess.fromFen("4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1");
+        Chess tactic = fromFen("4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1");
         Chess.Move capture = ChessAutoPlay.chooseFallback(tactic);
         check(capture != null && capture.from() == 28 && capture.to() == 35, "fallback captures a hanging queen (" + (capture == null ? "null" : capture.uci()) + ")");
     }
@@ -121,7 +121,7 @@ public final class ChessAutoPlayTest {
         check(path != null, "Stockfish executable is found (set PHONELINK_STOCKFISH if needed)");
         try (UciStockfish sf = new UciStockfish(path, 1, 32)) {
             UciStockfish.SearchResult start = sf.searchFen(STARTPOS_FEN, 500, 18);
-            Chess startBoard = Chess.fromFen(STARTPOS_FEN);
+            Chess startBoard = fromFen(STARTPOS_FEN);
             Chess.Move startMove = ChessAutoPlay.parseUciMove(startBoard, start.bestMove());
             check(startMove != null && ChessAutoPlay.isLegal(startBoard, startMove), "Stockfish start move is legal");
             check(start.depth() >= 10, "Stockfish reaches useful depth (" + start.depth() + ")");
@@ -129,14 +129,14 @@ public final class ChessAutoPlayTest {
 
             String mateFen = "7k/6pp/8/8/8/8/5Q2/6K1 w - - 0 1";
             UciStockfish.SearchResult mate = sf.searchFen(mateFen, 500, 18);
-            Chess mateBoard = Chess.fromFen(mateFen);
+            Chess mateBoard = fromFen(mateFen);
             Chess.Move mateMove = ChessAutoPlay.parseUciMove(mateBoard, mate.bestMove());
             check(mateMove != null && mateBoard.play(mateMove), "mate move is legal");
             check(mateBoard.result() == Chess.Result.WHITE_MATES, "Stockfish finds mate in one (" + mate.bestMove() + ")");
 
             String queenFen = "4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1";
             UciStockfish.SearchResult queen = sf.searchFen(queenFen, 500, 18);
-            Chess queenBoard = Chess.fromFen(queenFen);
+            Chess queenBoard = fromFen(queenFen);
             Chess.Move queenMove = ChessAutoPlay.parseUciMove(queenBoard, queen.bestMove());
             check(queenMove != null && queenMove.from() == 28 && queenMove.to() == 35,
                     "Stockfish takes the hanging queen (" + queen.bestMove() + ")");
@@ -411,5 +411,51 @@ public final class ChessAutoPlayTest {
             copy.play(m);
         }
         return copy;
+    }
+
+    /** Test helper: 1.2.3 removed Chess.fromFen, so set up a position with reflection. */
+    private static Chess fromFen(String fen) {
+        try {
+            Chess c = new Chess();
+            java.util.Arrays.fill(c.board, 0);
+            String[] parts = fen.split(" ");
+            int rank = 7;
+            int file = 0;
+            for (char ch : parts[0].toCharArray()) {
+                if (ch == '/') {
+                    rank--;
+                    file = 0;
+                } else if (Character.isDigit(ch)) {
+                    file += ch - '0';
+                } else {
+                    int piece = "pnbrqk".indexOf(Character.toLowerCase(ch)) + 1;
+                    c.board[rank * 8 + file++] = Character.isUpperCase(ch) ? piece : -piece;
+                }
+            }
+            c.white = parts[1].equals("w");
+            String castling = parts[2];
+            setField(c, "wk", castling.contains("K"));
+            setField(c, "wq", castling.contains("Q"));
+            setField(c, "bk", castling.contains("k"));
+            setField(c, "bq", castling.contains("q"));
+            setField(c, "ep", parts[3].equals("-") ? -1
+                    : (parts[3].charAt(0) - 'a') + (parts[3].charAt(1) - '1') * 8);
+            @SuppressWarnings("unchecked")
+            java.util.Map<Long, Integer> seen = (java.util.Map<Long, Integer>) field(c, "seen").get(c);
+            seen.clear();
+            return c;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot set up test position", e);
+        }
+    }
+
+    private static java.lang.reflect.Field field(Object target, String name) throws NoSuchFieldException {
+        java.lang.reflect.Field f = target.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f;
+    }
+
+    private static void setField(Object target, String name, Object value) throws ReflectiveOperationException {
+        field(target, name).set(target, value);
     }
 }

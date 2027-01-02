@@ -108,6 +108,7 @@ public final class DirectoryAddAll {
         active = false;
         QUEUE.clear();
         SEEN.clear();
+        DebugLog.log("EXT-ADDALL", "Stopped by user");
         if (ThePhoneMod.ui() != null) {
             ThePhoneMod.ui().toast("Stopped adding players");
         }
@@ -124,6 +125,7 @@ public final class DirectoryAddAll {
         nextSendAt = System.currentTimeMillis();
         nextLoadAt = nextSendAt;
         scanPlayers();
+        DebugLog.log("EXT-ADDALL", "Start add all limit=" + AutoPlayConfig.addAllLimit);
         if (QUEUE.isEmpty() && Directory.players.size() >= Directory.matching && !Directory.loading) {
             active = false;
             toast("No players to add");
@@ -176,11 +178,13 @@ public final class DirectoryAddAll {
                     ThePhoneMod.addContact(t.id());
                     SENT.add(t.id());
                     sent++;
+                    DebugLog.log("EXT-ADDALL", "Sent contact request " + sent + "/" + AutoPlayConfig.addAllLimit + " to " + t.name());
                 }
             }
             boolean loaded = Directory.players.size() >= Directory.matching && !Directory.loading;
             if (loaded && QUEUE.isEmpty() && scanFrom >= Directory.players.size()) {
                 active = false;
+                DebugLog.log("EXT-ADDALL", "Finished sent=" + sent);
                 toast(sent == 0 ? "No players to add" : "Sent " + sent + " contact request" + (sent == 1 ? "" : "s"));
                 return;
             }

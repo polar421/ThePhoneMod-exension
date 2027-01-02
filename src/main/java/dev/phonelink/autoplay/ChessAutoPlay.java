@@ -157,6 +157,7 @@ public final class ChessAutoPlay {
     }
 
     private static void discardEngine(String problem) {
+        DebugLog.log("EXT-CHESS", "Discard Stockfish: " + problem);
         engineProblem = problem;
         lastProblemLogAt = System.currentTimeMillis();
         UciStockfish old = engine;
@@ -191,6 +192,7 @@ public final class ChessAutoPlay {
                     Chess.Move move = parseUciMove(position, result.bestMove());
                     if (move != null && isLegal(legal, move)) {
                         lastHistory = history;
+                        DebugLog.log("EXT-CHESS", "Stockfish move " + move.uci() + " think=" + thinkMs + "ms depth=" + depth);
                         return move;
                     }
                     discardEngine("Stockfish returned an invalid move");
@@ -198,11 +200,13 @@ public final class ChessAutoPlay {
                     discardEngine("Stockfish search failed: " + t.getMessage());
                 }
             }
+            DebugLog.log("EXT-CHESS", "Fallback move via PhoneLink EXPERT (" + engineProblem + ")");
             return fallbackMove(position);
         }
     }
 
     public static void cancel() {
+        DebugLog.log("EXT-CHESS", "Cancel requested");
         UciStockfish e = engine;
         if (e != null) {
             e.requestStop();

@@ -54,7 +54,7 @@ public final class ContactServerJoin {
         if (server == null || minecraft == null) {
             return false;
         }
-        Compat.clearScreen();
+        Compat.closeScreen();
         ServerData data = new ServerData(server, server, ServerData.Type.OTHER);
         ConnectScreen.startConnecting(new TitleScreen(), minecraft, ServerAddress.parseString(server), data, false, null);
         return true;

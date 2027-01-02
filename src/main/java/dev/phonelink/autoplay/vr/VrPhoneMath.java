@@ -62,11 +62,11 @@ public final class VrPhoneMath {
         }
         float x = scratchOrigin.x + scratchDir.x * t;
         float y = scratchOrigin.y + scratchDir.y * t;
-        if (Math.abs(x) > PhoneSpec.SCREEN_HALF_W || Math.abs(y) > PhoneSpec.SCREEN_HALF_H) {
+        if (Math.abs(x) > PhoneSpec.UI_HALF_W || Math.abs(y) > PhoneSpec.UI_HALF_H) {
             return false;
         }
-        out[0] = x / PhoneSpec.SCREEN_HALF_W;
-        out[1] = y / PhoneSpec.SCREEN_HALF_H;
+        out[0] = x / PhoneSpec.UI_HALF_W;
+        out[1] = y / PhoneSpec.UI_HALF_H;
         out[2] = t * len;
         scratchOrigin.set(x, y, PhoneSpec.SCREEN_Z);
         phoneToView.transformPosition(scratchOrigin);
@@ -96,11 +96,11 @@ public final class VrPhoneMath {
         }
         float x = localOrigin.x + localDir.x * t;
         float y = localOrigin.y + localDir.y * t;
-        if (Math.abs(x) > PhoneSpec.SCREEN_HALF_W || Math.abs(y) > PhoneSpec.SCREEN_HALF_H) {
+        if (Math.abs(x) > PhoneSpec.UI_HALF_W || Math.abs(y) > PhoneSpec.UI_HALF_H) {
             return null;
         }
-        float nx = x / PhoneSpec.SCREEN_HALF_W;
-        float ny = y / PhoneSpec.SCREEN_HALF_H;
+        float nx = x / PhoneSpec.UI_HALF_W;
+        float ny = y / PhoneSpec.UI_HALF_H;
         // View-space point on the screen, for distance comparisons between pointer sources.
         Vector3f worldHit = phoneToView.transformPosition(new Vector3f(x, y, planeZ));
         return new ScreenHit(nx, ny, worldHit, t * len);
@@ -109,8 +109,8 @@ public final class VrPhoneMath {
     /** True if a point touches the front screen in phone-local coordinates. */
     public static boolean directTouch(Matrix4f phoneToView, Vector3f worldPoint) {
         Vector3f local = new Matrix4f(phoneToView).invert().transformPosition(new Vector3f(worldPoint));
-        return Math.abs(local.x) <= PhoneSpec.SCREEN_HALF_W
-                && Math.abs(local.y) <= PhoneSpec.SCREEN_HALF_H
+        return Math.abs(local.x) <= PhoneSpec.UI_HALF_W
+                && Math.abs(local.y) <= PhoneSpec.UI_HALF_H
                 && Math.abs(local.z - PhoneSpec.SCREEN_Z) <= 0.006F;
     }
 
@@ -132,7 +132,7 @@ public final class VrPhoneMath {
      * space. Used to place the touch dot and to verify coordinate conventions in tests.
      */
     public static Vector3f screenPoint(float nx, float ny) {
-        return new Vector3f(nx * PhoneSpec.SCREEN_HALF_W, ny * PhoneSpec.SCREEN_HALF_H, PhoneSpec.SCREEN_Z);
+        return new Vector3f(nx * PhoneSpec.UI_HALF_W, ny * PhoneSpec.UI_HALF_H, PhoneSpec.SCREEN_Z);
     }
 
     /**
@@ -187,6 +187,27 @@ public final class VrPhoneMath {
         dest.translate(0.0F, PhoneCosmetics.HEAD_TOP_OFFSET * ws, 0.0F);
         dest.scale(ws * PhoneCosmetics.HEAD_SCALE);
         return dest;
+    }
+
+    /**
+     * Adds a camera look offset in camera-local axes. Positive yaw looks right and positive
+     * pitch looks down, matching PhoneLink's Player.turn() drag direction.
+     */
+    public static Matrix4f aimRotation(Matrix4fc baseRotation, float yawDeg, float pitchDeg,
+                                       Matrix4f dest) {
+        dest.set(baseRotation);
+        dest.rotateY((float) Math.toRadians(-yawDeg));
+        dest.rotateX((float) Math.toRadians(-pitchDeg));
+        return dest;
+    }
+
+    /** Maps Minecraft's light-level brightness to a safe body-light factor with a dark floor. */
+    public static float worldLight(float magicValue, float floor) {
+        if (!Float.isFinite(magicValue)) {
+            return 1.0F;
+        }
+        float clamped = Math.max(0.0F, Math.min(1.0F, magicValue));
+        return Math.max(floor, clamped);
     }
 
     /** Local position of the phone's front-facing (selfie) camera in phone model space. */

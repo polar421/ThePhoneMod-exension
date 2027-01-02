@@ -2,3 +2,7 @@
 build/
 run/
 logs/
+relay-server/
+libs/phonelink-2.3.2+26.3.jar
+libs/the-phone-mod-1.2.3+26.3.jar
+libs/the-phone-mod-1.2.4+26.3.jar

@@ -22,6 +22,8 @@ public final class PhoneSpec {
     public static final float SCREEN_HEIGHT = 0.1344F;
     public static final float SCREEN_HALF_W = SCREEN_WIDTH * 0.5F;
     public static final float SCREEN_HALF_H = SCREEN_HEIGHT * 0.5F;
+    public static final float UI_HALF_W = SCREEN_HALF_W;
+    public static final float UI_HALF_H = SCREEN_HALF_H;
     /** Just above the front glass so the display never z-fights with the bezel. */
     public static final float SCREEN_Z = FRONT_Z + 0.00045F;
     public static final float BACK_GLASS_Z = BACK_Z - 0.0003F;

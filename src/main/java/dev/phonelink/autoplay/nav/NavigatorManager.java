@@ -1,5 +1,6 @@
 package dev.phonelink.autoplay.nav;
 
+import dev.phonelink.autoplay.DebugLog;
 import dev.thephonemod.ThePhoneMod;
 import dev.thephonemod.compat.Compat;
 import dev.thephonemod.ui.NavigatorInput;
@@ -107,6 +108,9 @@ public final class NavigatorManager {
             NavigatorConfig.load(settingsFile());
         } catch (Throwable ignored) {
         }
+        DebugLog.log("EXT-NAV", "Navigator initialized radius=" + NavigatorConfig.arrivalRadius
+                + " sound=" + NavigatorConfig.soundOn + " autoStop=" + NavigatorConfig.autoStop
+                + " miniCompass=" + NavigatorConfig.miniCompass);
     }
 
     static Path baseDir() {
@@ -124,7 +128,11 @@ public final class NavigatorManager {
 
     /** Saves Navigator settings after an edit in Extension Settings. */
     public static boolean saveSettings() {
-        return NavigatorConfig.save(settingsFile());
+        boolean ok = NavigatorConfig.save(settingsFile());
+        DebugLog.log("EXT-NAV", "saveSettings ok=" + ok + " radius=" + NavigatorConfig.arrivalRadius
+                + " sound=" + NavigatorConfig.soundOn + " autoStop=" + NavigatorConfig.autoStop
+                + " miniCompass=" + NavigatorConfig.miniCompass);
+        return ok;
     }
 
     static Path worldFile(String key) {
@@ -258,6 +266,7 @@ public final class NavigatorManager {
         Path file = worldFile(activeWorldKey);
         List<NavigatorWaypoint> loaded = NavigatorStore.load(file);
         waypoints = new ArrayList<>(loaded);
+        DebugLog.log("EXT-NAV", "Entered world key=" + activeWorldKey + " waypoints=" + waypoints.size());
         activeId = null;
         clearNavigationCache();
         lastArrivalId = null;
@@ -289,6 +298,7 @@ public final class NavigatorManager {
     }
 
     private static void leaveWorld() {
+        DebugLog.log("EXT-NAV", "Left world key=" + activeWorldKey);
         hasWorld = false;
         activeWorldKey = "";
         worldKey = "";
@@ -509,6 +519,7 @@ public final class NavigatorManager {
     }
 
     private static void fireArrival(NavigatorWaypoint w) {
+        DebugLog.log("EXT-NAV", "Arrived at " + w.name + " (" + w.x + ", " + w.y + ", " + w.z + ")");
         navArrived = true;
         arrivalNotified = true;
         lastArrivalId = w.id;
@@ -562,6 +573,7 @@ public final class NavigatorManager {
         deathDataUnavailable = false;
         saveWorld();
         NavigatorUiState.markDirty();
+        DebugLog.log("EXT-NAV", "Last Death saved at " + x + ", " + y + ", " + z + " dim=" + lastAliveDim);
         toast("Last Death saved");
     }
 
@@ -613,6 +625,7 @@ public final class NavigatorManager {
         waypoints.add(w);
         boolean ok = saveWorld();
         NavigatorUiState.markDirty();
+        DebugLog.log("EXT-NAV", "Add waypoint " + w.name + " ok=" + ok);
         return ok;
     }
 
@@ -629,6 +642,7 @@ public final class NavigatorManager {
         w.color = NavigatorWaypoint.defaultColor(color);
         boolean ok = saveWorld();
         NavigatorUiState.markDirty();
+        DebugLog.log("EXT-NAV", "Update waypoint " + w.name + " ok=" + ok);
         return ok;
     }
 
@@ -638,6 +652,7 @@ public final class NavigatorManager {
             return false;
         }
         waypoints.remove(w);
+        DebugLog.log("EXT-NAV", "Delete waypoint " + w.name);
         if (id.equals(activeId)) {
             activeId = null;
             clearNavigationCache();
@@ -667,6 +682,7 @@ public final class NavigatorManager {
             clearNavigationCache();
             return;
         }
+        DebugLog.log("EXT-NAV", "Navigate to " + w.name + " (" + w.x + ", " + w.y + ", " + w.z + ")");
         activeId = id;
         navArrived = false;
         arrivalNotified = false;
@@ -678,6 +694,7 @@ public final class NavigatorManager {
     }
 
     public static void stopNavigation() {
+        DebugLog.log("EXT-NAV", "Navigation stopped");
         activeId = null;
         clearNavigationCache();
         lastArrivalId = null;

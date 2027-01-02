@@ -2,6 +2,7 @@ package dev.phonelink.autoplay.extsettings;
 
 import dev.phonelink.autoplay.AutoPlay;
 import dev.phonelink.autoplay.AutoPlayConfig;
+import dev.phonelink.autoplay.DebugLog;
 import dev.phonelink.autoplay.ScorePrivacyConfig;
 import dev.phonelink.autoplay.nav.NavigatorConfig;
 import dev.phonelink.autoplay.vr.PhoneVrConfig;
@@ -23,11 +24,13 @@ public final class ExtensionSettingsTest {
     }
 
     public static void main(String[] args) throws Exception {
+        testDebugLogConfig();
         testPrivacyConfig();
         testScoreGate();
         testNavSettingsRoundTrip();
         testVrEnabledConfig();
         testSliderBounds();
+        testDisplaySettings();
         testPageState();
         System.out.println("ALL EXTENSION SETTINGS TESTS PASSED (" + checks + " checks)");
     }
@@ -37,6 +40,53 @@ public final class ExtensionSettingsTest {
         if (!ok) {
             throw new AssertionError("FAILED: " + message);
         }
+    }
+
+    private static void testDebugLogConfig() throws Exception {
+        DebugLog.resetDefaults();
+        check(!DebugLog.enabled, "debug logging defaults off");
+
+        Properties on = new Properties();
+        on.setProperty("enabled", "true");
+        DebugLog.apply(on);
+        check(DebugLog.enabled, "debug logging enabled=true honored");
+        on.setProperty("enabled", "on");
+        DebugLog.apply(on);
+        check(DebugLog.enabled, "debug logging on honored");
+        on.setProperty("enabled", "1");
+        DebugLog.apply(on);
+        check(DebugLog.enabled, "debug logging 1 honored");
+        on.setProperty("enabled", "not-a-bool");
+        DebugLog.apply(on);
+        check(!DebugLog.enabled, "invalid debug logging value falls back to off");
+        on.setProperty("enabled", "TRUE");
+        DebugLog.apply(on);
+        check(DebugLog.enabled, "debug logging bool is case-insensitive");
+
+        Properties round = DebugLog.toProperties();
+        DebugLog.resetDefaults();
+        DebugLog.apply(round);
+        check(DebugLog.enabled, "debug logging roundtrip");
+
+        Path dir = Files.createTempDirectory("phonelink-debug-test-");
+        Path file = dir.resolve("config").resolve("phonelink-extension").resolve("debug-logging.properties");
+        DebugLog.enabled = true;
+        check(DebugLog.saveTo(file), "debug logging save works");
+        check(Files.isRegularFile(file), "debug logging file exists");
+        DebugLog.resetDefaults();
+        DebugLog.loadFrom(file);
+        check(DebugLog.enabled, "debug logging file loads");
+        try {
+            Set<java.nio.file.attribute.PosixFilePermission> perms = Files.getPosixFilePermissions(file);
+            check(perms.equals(Set.of(java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                    java.nio.file.attribute.PosixFilePermission.OWNER_WRITE)), "debug logging file owner-only");
+        } catch (UnsupportedOperationException ignored) {
+        }
+
+        DebugLog.resetDefaults();
+        DebugLog.log("TEST", "disabled log call is a no-op");
+        check(!DebugLog.enabled, "disabled debug logging stays off");
+        check(DebugLog.LOG_FILE_NAME.equals("phonelink-extension-debug.log"), "debug log file name");
     }
 
     private static void testPrivacyConfig() throws Exception {
@@ -176,25 +226,6 @@ public final class ExtensionSettingsTest {
         ExtensionSettingsUi.setSliderValue(ExtensionSettingsUi.SL_ADDALL, 0);
         check(AutoPlayConfig.addAllLimit == 1, "add-all clamp");
 
-        ExtensionSettingsUi.setSliderValue(504, 99.0);
-        check(PhoneVrConfig.scale == 3.0F, "scale max clamp");
-        ExtensionSettingsUi.setSliderValue(504, 0.0);
-        check(PhoneVrConfig.scale == 0.5F, "scale min clamp");
-        ExtensionSettingsUi.setSliderValue(505, 1.0);
-        check(PhoneVrConfig.gripOffsetX == 0.10F, "offset max clamp");
-        ExtensionSettingsUi.setSliderValue(506, -1.0);
-        check(PhoneVrConfig.gripOffsetY == -0.10F, "offset min clamp");
-        ExtensionSettingsUi.setSliderValue(508, 999.0);
-        check(PhoneVrConfig.gripRotX == 90.0F, "rotation max clamp");
-        ExtensionSettingsUi.setSliderValue(511, 0.0);
-        check(PhoneVrConfig.sensitivity == 0.4F, "sensitivity clamp");
-        ExtensionSettingsUi.setSliderValue(512, 999.0);
-        check(PhoneVrConfig.autoDimSeconds == 120, "auto-dim clamp");
-        ExtensionSettingsUi.setSliderValue(513, 0.0);
-        check(PhoneVrConfig.brightness == 0.25F, "brightness clamp");
-        ExtensionSettingsUi.setSliderValue(513, 2.0);
-        check(PhoneVrConfig.brightness == 1.0F, "brightness max clamp");
-
         ExtensionSettingsUi.setSliderValue(ExtensionSettingsUi.SL_NAV_RADIUS, 999.0);
         check(NavigatorConfig.arrivalRadius == NavigatorConfig.MAX_RADIUS, "nav radius extended clamp");
         ExtensionSettingsUi.setSliderValue(ExtensionSettingsUi.SL_NAV_RADIUS, 0.0);
@@ -208,6 +239,31 @@ public final class ExtensionSettingsTest {
         Arrays.fill(AutoPlayConfig.bestMs, 100L);
         AutoPlayConfig.apply(new Properties());
         check(AutoPlayConfig.puzzlesStarted == 0 && AutoPlayConfig.bestMs[0] == -1L, "apply resets stats");
+    }
+
+    private static void testDisplaySettings() {
+        PhoneVrConfig.resetDefaults();
+        ExtensionSettingsUi.open();
+        ExtensionSettingsUi.openPage(ExtensionSettingsUi.PAGE_DISPLAY);
+        check(ExtensionSettingsUi.currentPage() == ExtensionSettingsUi.PAGE_DISPLAY,
+                "display quality page opens");
+        ExtensionSettingsUi.setSliderValue(ExtensionSettingsUi.SL_DISPLAY_SCALE, 999.0);
+        check(PhoneVrConfig.displayRenderScale == 2.0F, "flat display render scale max clamp");
+        ExtensionSettingsUi.setSliderValue(ExtensionSettingsUi.SL_DISPLAY_SCALE, 1.0);
+        check(PhoneVrConfig.displayRenderScale == 0.5F, "flat display render scale min clamp");
+        ExtensionSettingsUi.setSliderValue(ExtensionSettingsUi.SL_DISPLAY_BRIGHTNESS, 0.0);
+        check(PhoneVrConfig.brightness == 0.25F, "flat brightness min clamp");
+        ExtensionSettingsUi.setSliderValue(ExtensionSettingsUi.SL_DISPLAY_BRIGHTNESS, 500.0);
+        check(PhoneVrConfig.brightness == 1.0F, "flat brightness max clamp");
+        ExtensionSettingsUi.setSliderValue(ExtensionSettingsUi.SL_DISPLAY_CUSTOM_W, 10.0);
+        check(PhoneVrConfig.displayCustomWidth == 256, "flat custom width min clamp");
+        ExtensionSettingsUi.setSliderValue(ExtensionSettingsUi.SL_DISPLAY_CUSTOM_H, 99999.0);
+        check(PhoneVrConfig.displayCustomHeight == 2560, "flat custom height max clamp");
+        ExtensionSettingsUi.back();
+        check(ExtensionSettingsUi.currentPage() == ExtensionSettingsUi.PAGE_ROOT,
+                "display page back returns to root");
+        ExtensionSettingsUi.close();
+        PhoneVrConfig.resetDefaults();
     }
 
     private static void testPageState() {

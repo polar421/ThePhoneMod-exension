@@ -4,37 +4,34 @@ import dev.phonelink.autoplay.AutoPlay;
 import dev.phonelink.autoplay.AutoPlayToast;
 import dev.phonelink.autoplay.ChessAutoPlay;
 import dev.phonelink.autoplay.MixinReflect;
-import dev.phonelink.autoplay.ai.BeatHopAI;
-import dev.phonelink.autoplay.ai.DiggerAI;
 import dev.thephonemod.compat.Compat;
-import dev.thephonemod.ui.Gfx;
-import dev.thephonemod.games.BeatHop;
 import dev.thephonemod.games.Chess;
+import dev.thephonemod.ui.Gfx;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.concurrent.CompletableFuture;
 
 @Mixin(targets = "dev.thephonemod.ui.ArcadeScreens")
 abstract class AutoPlayArcadeScreensMixin {
     @Shadow
-    private Chess chess;
-    @Shadow
-    private BeatHop hop;
+    private Chess board() {
+        throw new AssertionError();
+    }
 
     @Shadow
-    protected abstract Chess board();
+    private boolean myMove(Chess c) {
+        throw new AssertionError();
+    }
 
     @Shadow
-    protected abstract boolean myMove(Chess c);
-
-    @Shadow
-    protected abstract void playMove(Chess c, Chess.Move m);
+    private void playMove(Chess c, Chess.Move m) {
+        throw new AssertionError();
+    }
 
     @Unique
     private CompletableFuture<Chess.Move> autoPlayFuture;
@@ -110,19 +107,5 @@ abstract class AutoPlayArcadeScreensMixin {
             ChessAutoPlay.cancel();
         }
         this.autoPlayChessPly = -1;
-    }
-
-    @Inject(method = "hopHeld", at = @At("RETURN"), cancellable = true)
-    private void phonelinkAutoplay$hopHeld(CallbackInfoReturnable<Boolean> cir) {
-        if (AutoPlay.enabled() && Compat.phoneOpen() && this.hop != null && !this.hop.dead && !this.hop.won) {
-            cir.setReturnValue(BeatHopAI.shouldHold(this.hop));
-        }
-    }
-
-    @Inject(method = "drawDigger", at = @At("HEAD"))
-    private void phonelinkAutoplay$digger(Gfx g, CallbackInfo ci) {
-        if (AutoPlay.enabled() && Compat.phoneOpen()) {
-            DiggerAI.step(System.currentTimeMillis());
-        }
     }
 }

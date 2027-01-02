@@ -81,6 +81,7 @@ public final class PlayerAddOverlay {
                     if (online) {
                         DirectoryAddAll.markSent(e.id());
                     }
+                    DebugLog.log("EXT-ADDALL", "Player Add clicked: " + e.name() + " state=" + e.state());
                     ThePhoneMod.addContact(e.id());
                     if (online && ThePhoneMod.ui() != null) {
                         ThePhoneMod.ui().toast(e.state() == 2
